@@ -1,4 +1,245 @@
 {
-    "js/ts.tsdk.path": "node_modules/typescript",
-    "js/ts.experimental.useTsgo": true
+  // --- TS Language Server Performance & Single-Project Configuration ---
+  "typescript.tsserver.maxTsServerMemory": 2048,
+  "typescript.tsserver.experimental.enableProjectDiagnostics": true,
+  "typescript.tsserver.enableRegionDiagnostics": true,
+  "typescript.preferences.preferTypeOnlyAutoImports": true,
+  "javascript.updateImportsOnFileMove.enabled": "always",
+  "typescript.updateImportsOnFileMove.enabled": "always",
+  // CRITICAL FIX 1: Re-enable validation so TypeScript can compute autocomplete tokens
+  "typescript.validate.enable": true,
+  "typescript.autoClosingTags": true,
+  "typescript.tsdk": "./node_modules/typescript",
+  //
+  // new settings
+  //
+  "js/ts.experimental.useTsgo": true,
+  // "js/ts.tsdk.path": "./node_modules/typescript",
+  "js/ts.suggest.paths": true,
+  "js/ts.suggest.autoImports": true,
+  "js/ts.tsserver.maxMemory": 2048,
+  "js/ts.preferences.organizeImports": {
+    "caseFirst": "lower",
+    "typeOrder": "first",
+  },
+  "js/ts.suggest.enabled": true,
+  "js/ts.suggest.classMemberSnippets.enabled": true,
+  "js/ts.suggest.completeFunctionCalls": true,
+  "js/ts.validate.enabled": true,
+  "js/ts.suggest.includeCompletionsForImportStatements": true,
+  "js/ts.suggest.includeAutomaticOptionalChainCompletions": true,
+  "js/ts.tsserver.experimental.enableProjectDiagnostics": true,
+  ///
+  ///
+  /// Activity bar configs
+  ////
+  //// 
+  "workbench.activityBar.location": "top", // places the main tree of folders in right side
+  "workbench.statusBar.visible": false, // removes the bottom bar where the typescript and oxc menus are shown
+  "workbench.sideBar.location": "right",
+  // --- Clean Up The Editor Window ---
+  "workbench.editor.showTabs": "none", // Removes tab bars completely (relies on Quick Open)
+  "editor.glyphMargin": true, // Removes the outer left margin
+  "editor.folding": false, // Hides code folding arrows next to line numbers
+  "editor.lineNumbers": "on", // Optional: removes line numbers for pure text look
+  // ---END Clean Up The Editor Window ---
+  // --- Visual Polishing & Space ---
+  "editor.lineHeight": 24, // Increases line height for readability
+  "editor.fontSize": 16, // Slightly larger font size
+  "editor.occurrencesHighlight": "singleFile", // Disables flashing/highlighting matching words
+  "editor.renderLineHighlight": "line", // Disables the distracting border around the current active line
+  "workbench.startupEditor": "none", // Disables welcome pages on startup
+  "workbench.tips.enabled": false, // Hides startup shortcuts and tips
+  "window.titleBarStyle": "custom",
+  "window.commandCenter": false, // Hides the massive search bar in the top title track
+  "terminal.integrated.fontFamily": "JetBrainsMono Nerd Font",
+  ///
+  "workbench.colorTheme": "Dark Modern",
+  "workbench.iconTheme": "vscode-icons",
+  "workbench.tree.enableStickyScroll": true,
+  "workbench.tree.indent": 12,
+  "workbench.tree.renderIndentGuides": "always",
+  "workbench.tree.expandMode": "singleClick",
+  "workbench.tree.stickyScrollMaxItemCount": 4,
+  // "workbench.settings.openDefaultSettings": true,
+  "workbench.colorCustomizations": {
+    "sideBar.background": "#16141b",
+    "editor.background": "#171515",
+    "welcomePage.background": "#171515",
+    "tree.indentGuidesStroke": "#7b7171",
+    "editorGutter.background": "#171515",
+    "editorGroupHeader.tabsBackground": "#171515",
+    "editorGroupHeader.noTabsBackground": "#171515",
+    "minimap.warningHighlight": "#cca700",
+    "minimap.errorHighlight": "#ff1212b3",
+  },
+  "breadcrumbs.enabled": false,
+  ///
+  ///
+  /// Error lens
+  /// 
+  ///
+  "errorLens.enabled": true,
+  "errorLens.messageBackgroundMode": "none",
+  //
+  // New settings ends
+  //
+  "editor.snippetSuggestions": "bottom",
+  "editor.tabCompletion": "on",
+  //
+  //
+  // Vue settings
+  //
+  "vue.inlayHints.missingProps": true,
+  "vue.inlayHints.vBindShorthand": true,
+  "vue.inlayHints.destructuredProps": true,
+  "vue.format.template.enabled": true,
+  //
+  "files.watcherExclude": {
+    "**/.git/objects/**": true,
+    "**/.git/subtree-cache/**": true,
+    "**/node_modules/**": true,
+    "**/.output/**": true,
+    "**/dist/**": true,
+    "**/.next/**": true
+  },
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/.output": true,
+    "**/dist": true,
+    "**/.next": true
+  },
+  "files.associations": {
+    "*.css": "tailwindcss"
+  },
+  // CRITICAL FIX 2: Fixed to ensure you get suggestions everywhere, not JUST inside strings
+  "editor.quickSuggestions": {
+    "other": "on",
+    "comments": "off",
+    "strings": "on"
+  },
+  "tailwindCSS.classAttributes": [
+    "class",
+    "className",
+    "ui"
+  ],
+  "tailwindCSS.classFunctions": [
+    "defineAppConfig"
+  ],
+  "tailwindCSS.includeLanguages": {
+    "javascript": "javascript",
+    "javascriptreact": "javascriptreact",
+    "typescript": "typescript",
+    "typescriptreact": "typescriptreact"
+  },
+  // Default formatter for fallback files
+  // "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.formatOnSave": true,
+  // --- OXC Configs ---
+  "oxc.path.oxfmt": "node_modules/oxfmt/bin/oxfmt",
+  "oxc.path.oxlint": "node_modules/oxlint/bin/oxlint",
+  "oxc.path.tsgolint": "node_modules/oxlint-tsgolint/bin/tsgolint.js",
+  "oxc.typeAware": true,
+  "oxc.enable": true,
+  "oxc.enable.oxfmt": true,
+  "oxc.enable.oxlint": true,
+  "js/ts.inlayHints.functionLikeReturnTypes.enabled": true,
+  "js/ts.inlayHints.parameterNames.enabled": "all",
+  "js/ts.inlayHints.parameterTypes.enabled": true,
+  "js/ts.inlayHints.propertyDeclarationTypes.enabled": true,
+  "js/ts.updateImportsOnFileMove.enabled": "always",
+  "js/ts.hover.maximumLength": 100000,
+  // "js/ts.server.goMemLimit": "2048",
+  "js/ts.suggest.jsdoc.generateReturns": true,
+  // --- Language-Specific Behaviors ---
+  "[jsonc]": {
+    "editor.defaultFormatter": "vscode.json-language-features"
+  },
+  "[json]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[javascript]": {
+    "editor.defaultFormatter": "oxc.oxc-vscode",
+    "editor.formatOnSave": false,
+    "editor.codeActionsOnSave": {
+      "source.organizeImports": "always", // Automatically safely clears unused Bun/Node imports
+      "source.fixAll.oxc": "always",
+      "source.format.oxc": "always"
+    }
+  },
+  "[typescript]": {
+    "editor.defaultFormatter": "oxc.oxc-vscode",
+    "editor.formatOnSave": false,
+    "editor.codeActionsOnSave": {
+      "source.organizeImports": "always",
+      "source.fixAll.oxc": "always",
+      "source.format.oxc": "always"
+    }
+  },
+  "[typescriptreact]": {
+    "editor.defaultFormatter": "oxc.oxc-vscode",
+    "editor.formatOnSave": false,
+    "editor.codeActionsOnSave": {
+      "source.organizeImports": "always",
+      "source.fixAll.oxc": "always",
+      "source.format.oxc": "always"
+    }
+  },
+  "[vue]": {
+    "editor.defaultFormatter": "oxc.oxc-vscode",
+    "editor.formatOnSave": false,
+    "editor.codeActionsOnSave": {
+      "source.organizeImports": "always",
+      "source.fixAll.oxc": "always",
+      "source.format.oxc": "always"
+    }
+  },
+  //
+  //
+  // TOML CONFIGS
+  ///
+  ///
+  "[toml]": {
+    "editor.defaultFormatter": "tamasfe.even-better-toml",
+    "editor.formatOnSave": true,
+    "editor.semanticHighlighting.enabled": true
+  },
+  "json.schemas": [
+    {
+      "fileMatch": [
+        "/crud.config.json"
+      ],
+      "url": "./backend/.dev/schemas/crud_service_config.schema.json"
+    },
+    {
+      "fileMatch": [
+        "/applyable.config.json"
+      ],
+      "url": "./backend/.dev/schemas/applyable_service_config.schema.json"
+    },
+    {
+      "fileMatch": [
+        "/admin_provided_likeable.config.json"
+      ],
+      "url": "./backend/.dev/schemas/admin_provided_likeable_service_config.schema.json"
+    },
+    {
+      "fileMatch": [
+        "/admin_provided.config.json"
+      ],
+      "url": "./backend/.dev/schemas/admin_provided_service_config.schema.json"
+    },
+    {
+      "fileMatch": [
+        "/likeable.config.json"
+      ],
+      "url": "./backend/.dev/schemas/likeable_service_config.schema.json"
+    },
+    {
+      "fileMatch": [
+        "/db-config.json"
+      ],
+      "url": "./database/bridge/db-config.schema.json"
+    }
+  ]
 }

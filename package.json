@@ -1,8 +1,8 @@
 {
   "name": "drizzle-bridge",
-  "module": "index.ts",
-  "type": "module",
   "private": true,
+  "type": "module",
+  "module": "index.ts",
   "scripts": {
     "typecheck": "bun check"
   },
@@ -10,7 +10,8 @@
     "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
-    "@types/bun": "latest"
+    "@types/bun": "latest",
+    "oxfmt": "^0.73.0"
   },
   "peerDependencies": {
     "typescript": "7.1.0-beta"

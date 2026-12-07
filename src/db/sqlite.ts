@@ -1,12 +1,7 @@
 import { Database } from "bun:sqlite";
 import { type BunSQLiteDatabase, drizzle } from "drizzle-orm/bun-sqlite";
 import { migrateAll } from "../migrations/sqlite";
-import {
-  Db,
-  type DbInitConfig,
-  type DbInstance,
-  type DbTransaction,
-} from "./base";
+import { Db, type DbInitConfig, type DbInstance, type DbTransaction } from "./base";
 
 export type SqliteDbInitConfig = DbInitConfig & {
   create?: boolean;

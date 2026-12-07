@@ -1,11 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import { customType, type AnyPgColumn } from "drizzle-orm/pg-core";
-import {
-  assertValidRange,
-  toUtcIso,
-  type TstzRange,
-  type TstzRangeSqlHelper,
-} from "../shared";
+import { assertValidRange, toUtcIso, type TstzRange, type TstzRangeSqlHelper } from "../shared";
 
 function parsePgTimestamp(raw: string): Date {
   // PG emits "2026-12-07 13:22:00.123456+00" — normalize space & short offset for all JS runtimes
@@ -33,9 +28,7 @@ export const tstzrange = customType<{ data: TstzRange; driverData: string }>({
     }
     // PG does not canonicalize continuous ranges; reject non-[) bounds explicitly
     if (!val.startsWith("[") || !val.endsWith(")")) {
-      throw new Error(
-        `Non-canonical PG tstzrange bounds (expected '[)'): ${val}`,
-      );
+      throw new Error(`Non-canonical PG tstzrange bounds (expected '[)'): ${val}`);
     }
 
     const parts = val.slice(1, -1).split(",");

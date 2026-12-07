@@ -23,9 +23,7 @@ function findMigrationsFolder(migrationFolder: string): string {
   const dialect = "pg";
   // Check if the root folder itself exists
   if (!existsSync(migrationFolder)) {
-    throw new Error(
-      `Migrations root folder not found at: "${migrationFolder}"`,
-    );
+    throw new Error(`Migrations root folder not found at: "${migrationFolder}"`);
   }
 
   // Check if the root folder is directly a valid migrations folder
@@ -74,9 +72,7 @@ export async function migrateAll({
   }
 
   try {
-    console.log(
-      `Starting migrations from: ${path.resolve(resolvedMigrationsFolder)}`,
-    );
+    console.log(`Starting migrations from: ${path.resolve(resolvedMigrationsFolder)}`);
     const start = performance.now();
 
     // await client`CREATE EXTENSION IF NOT EXISTS postgis;`;
@@ -88,9 +84,7 @@ export async function migrateAll({
       migrationsFolder: resolvedMigrationsFolder,
     });
 
-    console.log(
-      `All migration steps completed in ${(performance.now() - start).toFixed(2)}ms`,
-    );
+    console.log(`All migration steps completed in ${(performance.now() - start).toFixed(2)}ms`);
   } catch (error) {
     console.error("Migration failed:\n", error);
     throw error;

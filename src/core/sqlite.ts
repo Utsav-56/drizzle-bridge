@@ -90,18 +90,14 @@ function resolveArgs<TConfig extends object>(
 // 3. BOOLEAN
 // ============================================================================
 export function boolean(name?: string) {
-  return name
-    ? sqlite.integer(name, { mode: "boolean" })
-    : sqlite.integer({ mode: "boolean" });
+  return name ? sqlite.integer(name, { mode: "boolean" }) : sqlite.integer({ mode: "boolean" });
 }
 
 // ============================================================================
 // 4. INTEGERS & SERIALS
 // ============================================================================
 export function integer(name?: string) {
-  return name
-    ? sqlite.integer(name, { mode: "number" })
-    : sqlite.integer({ mode: "number" });
+  return name ? sqlite.integer(name, { mode: "number" }) : sqlite.integer({ mode: "number" });
 }
 export const smallint = integer;
 
@@ -111,9 +107,7 @@ export const smallint = integer;
  * `serial("id").primaryKey()` pattern.
  */
 export function serial(name?: string) {
-  return name
-    ? sqlite.integer(name, { mode: "number" })
-    : sqlite.integer({ mode: "number" });
+  return name ? sqlite.integer(name, { mode: "number" }) : sqlite.integer({ mode: "number" });
 }
 export const smallserial = serial;
 export const bigserial = serial;
@@ -127,13 +121,9 @@ export function bigint(
 ) {
   const { name, config } = resolveArgs(a, b);
   if (config?.mode === "bigint") {
-    return name
-      ? sqlite.blob(name, { mode: "bigint" })
-      : sqlite.blob({ mode: "bigint" });
+    return name ? sqlite.blob(name, { mode: "bigint" }) : sqlite.blob({ mode: "bigint" });
   }
-  return name
-    ? sqlite.integer(name, { mode: "number" })
-    : sqlite.integer({ mode: "number" });
+  return name ? sqlite.integer(name, { mode: "number" }) : sqlite.integer({ mode: "number" });
 }
 
 // ============================================================================
@@ -164,10 +154,7 @@ export function varchar<
   U extends string,
   T extends Readonly<[U, ...U[]]>,
   L extends number | undefined = undefined,
->(
-  a?: string | PgVarcharConfig<T | Writable<T>, L>,
-  b?: PgVarcharConfig<T | Writable<T>, L>,
-) {
+>(a?: string | PgVarcharConfig<T | Writable<T>, L>, b?: PgVarcharConfig<T | Writable<T>, L>) {
   const { name, config } = resolveArgs(a, b);
   // Build opts defensively — only include defined keys to avoid confusing
   // drizzle-orm's internal type narrowing with explicit `undefined` values.
@@ -201,8 +188,7 @@ export function pgEnum<U extends string, T extends Readonly<[U, ...U[]]>>(
   values: T | Writable<T>,
 ) {
   const opts = { enum: values as Writable<T> };
-  const enumFn = (name?: string) =>
-    name ? sqlite.text(name, opts) : sqlite.text(opts);
+  const enumFn = (name?: string) => (name ? sqlite.text(name, opts) : sqlite.text(opts));
 
   return Object.assign(enumFn, {
     enumName,
@@ -229,9 +215,7 @@ type TextBuilderWithDefaultRandom = TextBase & {
 };
 
 export function uuid(name?: string): TextBuilderWithDefaultRandom {
-  const builder = (
-    name ? sqlite.text(name) : sqlite.text()
-  ) as TextBuilderWithDefaultRandom;
+  const builder = (name ? sqlite.text(name) : sqlite.text()) as TextBuilderWithDefaultRandom;
   builder.defaultRandom = () => builder.$defaultFn(() => Bun.randomUUIDv7());
   return builder;
 }
@@ -241,9 +225,7 @@ export function uuid(name?: string): TextBuilderWithDefaultRandom {
 //     SQLite stores JSON as text; mode:"json" makes Drizzle auto-serialise.
 // ============================================================================
 export function json(name?: string) {
-  return name
-    ? sqlite.text(name, { mode: "json" })
-    : sqlite.text({ mode: "json" });
+  return name ? sqlite.text(name, { mode: "json" }) : sqlite.text({ mode: "json" });
 }
 /** Alias: PostgreSQL `jsonb` → SQLite `text` with mode:"json" */
 export const jsonb = json;
@@ -275,26 +257,19 @@ type TextBuilderWithDefaultNow = TextBase & {
 export function timestamp<TMode extends "date" | "string" = "date">(
   a?: string | PgTimestampConfig<TMode>,
   b?: PgTimestampConfig<TMode>,
-): TMode extends "string"
-  ? TextBuilderWithDefaultNow
-  : TimestampBuilderWithDefaultNow {
+): TMode extends "string" ? TextBuilderWithDefaultNow : TimestampBuilderWithDefaultNow {
   const { name, config } = resolveArgs(a, b);
 
   if (config?.mode === "string") {
-    const builder = (
-      name ? sqlite.text(name) : sqlite.text()
-    ) as TextBuilderWithDefaultNow;
-    builder.defaultNow = () =>
-      builder.$defaultFn(() => new Date().toISOString());
+    const builder = (name ? sqlite.text(name) : sqlite.text()) as TextBuilderWithDefaultNow;
+    builder.defaultNow = () => builder.$defaultFn(() => new Date().toISOString());
     return builder as TMode extends "string"
       ? TextBuilderWithDefaultNow
       : TimestampBuilderWithDefaultNow;
   }
 
   const builder = (
-    name
-      ? sqlite.integer(name, { mode: "timestamp_ms" })
-      : sqlite.integer({ mode: "timestamp_ms" })
+    name ? sqlite.integer(name, { mode: "timestamp_ms" }) : sqlite.integer({ mode: "timestamp_ms" })
   ) as TimestampBuilderWithDefaultNow;
   builder.defaultNow = () => builder.$defaultFn(() => new Date());
   return builder as TMode extends "string"
@@ -355,10 +330,7 @@ export interface PgCompatibleIndexBuilder extends IndexBuilder {
  * Real SQLite index builder (is(x, IndexBuilder) === true).
  * Used for .on() / .onOnly() so standard indexes still migrate in SQLite.
  */
-class AdapterIndexBuilder
-  extends IndexBuilder
-  implements PgCompatibleIndexBuilder
-{
+class AdapterIndexBuilder extends IndexBuilder implements PgCompatibleIndexBuilder {
   concurrently(): this {
     return this;
   }
@@ -408,15 +380,11 @@ class AdapterIndexBuilderOn extends IndexBuilderOn {
     this._unique = unique;
   }
 
-  override on(
-    ...columns: [IndexColumn, ...IndexColumn[]]
-  ): PgCompatibleIndexBuilder {
+  override on(...columns: [IndexColumn, ...IndexColumn[]]): PgCompatibleIndexBuilder {
     return new AdapterIndexBuilder(this._name, columns, this._unique);
   }
 
-  onOnly(
-    ...columns: [IndexColumn, ...IndexColumn[]]
-  ): PgCompatibleIndexBuilder {
+  onOnly(...columns: [IndexColumn, ...IndexColumn[]]): PgCompatibleIndexBuilder {
     return this.on(...columns);
   }
 
@@ -442,10 +410,7 @@ export function cleanSearchQuery(query?: string): string | undefined {
   return `%${cleaned}%`;
 }
 
-export function cleanIlike(
-  column: sqlite.AnySQLiteColumn,
-  query?: string,
-): SQL | undefined {
+export function cleanIlike(column: sqlite.AnySQLiteColumn, query?: string): SQL | undefined {
   const pattern = cleanSearchQuery(query);
   if (!pattern) return undefined;
   return sql`lower(${column}) LIKE ${pattern}`;

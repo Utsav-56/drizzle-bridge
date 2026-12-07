@@ -51,10 +51,7 @@ export function cleanSearchQuery(query?: string): string | undefined {
   return `%${cleaned}%`;
 }
 
-export function cleanIlike(
-  column: AnyPgColumn,
-  query?: string,
-): SQL | undefined {
+export function cleanIlike(column: AnyPgColumn, query?: string): SQL | undefined {
   const pattern = cleanSearchQuery(query);
   if (!pattern) return undefined;
   return ilike(column, pattern);

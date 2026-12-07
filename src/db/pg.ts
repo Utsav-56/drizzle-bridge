@@ -1,13 +1,7 @@
+import { migrateAll } from "@src/migrations/sqlite";
 import { SQL } from "bun";
 import { type BunSQLDatabase, drizzle } from "drizzle-orm/bun-sql";
-import { migrateAll } from "../migrations/pg";
-import {
-  Db,
-  type DbInitConfig,
-  type DbInstance,
-  type DbTransaction,
-} from "./base";
-import { ilike, type AnyColumn } from "drizzle-orm";
+import { Db, type DbInitConfig, type DbInstance, type DbTransaction } from "./base";
 
 export type PgDbInitConfig = DbInitConfig & {
   pool?: {
@@ -17,8 +11,9 @@ export type PgDbInitConfig = DbInitConfig & {
   };
 };
 
-export type PgDrizzleDb<TSchema extends Record<string, unknown>> =
-  BunSQLDatabase<TSchema> & { $client: SQL };
+export type PgDrizzleDb<TSchema extends Record<string, unknown>> = BunSQLDatabase<TSchema> & {
+  $client: SQL;
+};
 
 export class PgDb<TSchema extends Record<string, unknown>> extends Db<
   TSchema,
@@ -75,3 +70,9 @@ export class PgDb<TSchema extends Record<string, unknown>> extends Db<
 
 export type PgDbInstance<T extends PgDb<any>> = DbInstance<T>;
 export type PgDbTransaction<T extends PgDb<any>> = DbTransaction<T>;
+
+export type MigrationConfig = {
+  dbUrl?: string;
+  migrationFolder?: string;
+  client?: SQL;
+};

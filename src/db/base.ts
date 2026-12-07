@@ -1,4 +1,5 @@
-import type { AnyColumn, SQL } from "drizzle-orm";
+import { existsSync } from "node:fs";
+import path from "path";
 
 export type DbDialect = "pg" | "sqlite";
 
@@ -54,6 +55,8 @@ export abstract class Db<
     this.config = Object.freeze({ ...config });
   }
 
+  abstract get dbDialect(): DbDialect;
+
   public get db(): TDatabase {
     return this._db;
   }
@@ -74,17 +77,13 @@ export abstract class Db<
   }
 
   public async migrate(options?: { force?: boolean }): Promise<void> {
-    const shouldRun =
-      options?.force ?? this.config.shouldRunMigrations ?? false;
+    const shouldRun = options?.force ?? this.config.shouldRunMigrations ?? false;
     if (!shouldRun) {
-      console.log(
-        `[${this.dialect}] Skipping migrations (shouldRunMigrations is false)`,
-      );
+      console.log(`[${this.dialect}] Skipping migrations (shouldRunMigrations is false)`);
       return;
     }
 
-    const migrationFolder =
-      this.config.migrationFolder ?? process.env.MIGRATIONS_FOLDER;
+    const migrationFolder = this.config.migrationFolder ?? process.env.MIGRATIONS_FOLDER;
     if (!migrationFolder) {
       throw new Error(
         `[${this.dialect}] MIGRATIONS_FOLDER is not set and no migrationFolder was provided in config`,
@@ -108,13 +107,37 @@ export abstract class Db<
   /** Optional dialect hook executed during `init()` after migrations. */
   protected afterMigrate(): void | Promise<void> {}
 
-  /**
-   * Optional helpers for the query and searching
-   */
-  cleanSearchQuery(query?: string): string | undefined {
-    const cleaned = query?.trim().toLowerCase().replace(/\s+/g, " ");
-    if (!cleaned) return undefined;
-    return `%${cleaned}%`;
+  isValidMigrationsFolder(folderPath: string): boolean {
+    const metaFolder = path.join(folderPath, "meta");
+    // Note: Drizzle uses a single underscore for _journal.json
+    const journalFile = path.join(metaFolder, "_journal.json");
+
+    return existsSync(metaFolder) && existsSync(journalFile);
+  }
+
+  findMigrationsFolder(migrationFolder: string): string {
+    const dialect = this.dbDialect;
+    // Check if the root folder itself exists
+    if (!existsSync(migrationFolder)) {
+      throw new Error(`Migrations root folder not found at: "${migrationFolder}"`);
+    }
+
+    // Check if the root folder is directly a valid migrations folder
+    if (this.isValidMigrationsFolder(migrationFolder)) {
+      return migrationFolder;
+    }
+
+    // Otherwise, check the dialect subfolder (e.g., ".drizzle_unseen/sqlite")
+    const dialectFolder = path.join(migrationFolder, dialect);
+    if (this.isValidMigrationsFolder(dialectFolder)) {
+      return dialectFolder;
+    }
+
+    // Neither location had the required "meta/_journal.json" structure
+    throw new Error(
+      `Invalid migrations structure. Checked "${migrationFolder}" and "${dialectFolder}", ` +
+        `but neither contains "meta/_journal.json".`,
+    );
   }
 }
 
@@ -122,11 +145,7 @@ type AnyDb = Db<any, any, any, any>;
 
 export type DbInstance<T extends AnyDb> = T["db"];
 
-type TransactionCallback<T extends AnyDb> = Parameters<
-  DbInstance<T>["transaction"]
->[0];
+type TransactionCallback<T extends AnyDb> = Parameters<DbInstance<T>["transaction"]>[0];
 
 export type DbTransaction<T extends AnyDb> =
-  TransactionCallback<T> extends (...args: infer Args) => unknown
-    ? Args[0]
-    : never;
+  TransactionCallback<T> extends (...args: infer Args) => unknown ? Args[0] : never;
