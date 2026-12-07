@@ -19,4 +19,22 @@ if the dialect is "pg" then we set the code for pg, from pg.ts file of each item
 
 ## Important note
 
-The migrations folder is not seperate now, we make the code of
+The migrations folder is not seperate now, we make the code of migrations the part of the class itself,
+where we will add the method of migrating based on the dialect
+
+## Cli args
+
+1. root-dir: optional if not given the root is assumed to be PWD
+2. dialect: which ever is given we dump the code for that dialect
+3. out-dir: optional if not given the out-dir is assumed to be ./orm
+
+usage:
+
+```bash
+bun db-bridge sqlite --root-dir ./src --out-dir ./orm
+bun db-bridge pg --root-dir ./src --out-dir ./orm
+
+# even short
+bun db-bridge pg
+bun db-bridge sqlite
+```

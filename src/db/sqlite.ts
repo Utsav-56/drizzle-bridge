@@ -1,6 +1,7 @@
+import path from "node:path";
 import { Database } from "bun:sqlite";
 import { type BunSQLiteDatabase, drizzle } from "drizzle-orm/bun-sqlite";
-import { migrateAll } from "../migrations/sqlite";
+import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 import { Db, type DbInitConfig, type DbInstance, type DbTransaction } from "./base";
 
 export type SqliteDbInitConfig = DbInitConfig & {
@@ -39,7 +40,10 @@ export class SqliteDb<TSchema extends Record<string, unknown>> extends Db<
   constructor(schema: TSchema, config?: SqliteDbInitConfig) {
     super(schema, config);
 
-    const filePath = this.dbUrl.replace(/^(sqlite:\/\/|file:\/\/|file:)/, "");
+    const filePath =
+      this.dbUrl === ":memory:"
+        ? this.dbUrl
+        : this.dbUrl.replace(/^(sqlite:\/\/|file:\/\/|file:)/, "");
     this._client = new Database(filePath, {
       create: config?.create ?? true,
       readonly: config?.readonly ?? false,
@@ -79,11 +83,23 @@ export class SqliteDb<TSchema extends Record<string, unknown>> extends Db<
   }
 
   protected async migrateImpl(migrationFolder: string): Promise<void> {
-    await migrateAll({
-      dbUrl: this.dbUrl,
-      migrationFolder,
-      client: this._client,
-    });
+    const resolvedMigrationsFolder = this.findMigrationsFolder(migrationFolder);
+    console.log(`[sqlite] Using migrations folder: ${path.resolve(resolvedMigrationsFolder)}`);
+
+    const start = performance.now();
+    try {
+      // Disabled during Drizzle table-recreate migrations
+      this._client.run("PRAGMA foreign_keys = OFF;");
+      migrate(this._db, { migrationsFolder: resolvedMigrationsFolder });
+      console.log(
+        `[sqlite] All migration steps completed in ${(performance.now() - start).toFixed(2)}ms`,
+      );
+    } catch (error) {
+      console.error("[sqlite] Migration failed:\n", error);
+      throw error;
+    } finally {
+      this._client.run(SQLITE_FK_PRAGMAS);
+    }
   }
 }
 

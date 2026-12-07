@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import path from "path";
+import path from "node:path";
 
 export type DbDialect = "pg" | "sqlite";
 
@@ -55,8 +55,6 @@ export abstract class Db<
     this.config = Object.freeze({ ...config });
   }
 
-  abstract get dbDialect(): DbDialect;
-
   public get db(): TDatabase {
     return this._db;
   }
@@ -76,14 +74,15 @@ export abstract class Db<
     return this;
   }
 
-  public async migrate(options?: { force?: boolean }): Promise<void> {
+  public async migrate(options?: { force?: boolean; migrationFolder?: string }): Promise<void> {
     const shouldRun = options?.force ?? this.config.shouldRunMigrations ?? false;
     if (!shouldRun) {
       console.log(`[${this.dialect}] Skipping migrations (shouldRunMigrations is false)`);
       return;
     }
 
-    const migrationFolder = this.config.migrationFolder ?? process.env.MIGRATIONS_FOLDER;
+    const migrationFolder =
+      options?.migrationFolder ?? this.config.migrationFolder ?? process.env.MIGRATIONS_FOLDER;
     if (!migrationFolder) {
       throw new Error(
         `[${this.dialect}] MIGRATIONS_FOLDER is not set and no migrationFolder was provided in config`,
@@ -116,7 +115,7 @@ export abstract class Db<
   }
 
   findMigrationsFolder(migrationFolder: string): string {
-    const dialect = this.dbDialect;
+    const dialect = this.dialect;
     // Check if the root folder itself exists
     if (!existsSync(migrationFolder)) {
       throw new Error(`Migrations root folder not found at: "${migrationFolder}"`);

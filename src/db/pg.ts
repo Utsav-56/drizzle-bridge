@@ -1,6 +1,7 @@
-import { migrateAll } from "@src/migrations/sqlite";
+import path from "node:path";
 import { SQL } from "bun";
 import { type BunSQLDatabase, drizzle } from "drizzle-orm/bun-sql";
+import { migrate } from "drizzle-orm/bun-sql/migrator";
 import { Db, type DbInitConfig, type DbInstance, type DbTransaction } from "./base";
 
 export type PgDbInitConfig = DbInitConfig & {
@@ -60,19 +61,29 @@ export class PgDb<TSchema extends Record<string, unknown>> extends Db<
   }
 
   protected async migrateImpl(migrationFolder: string): Promise<void> {
-    await migrateAll({
-      dbUrl: this.dbUrl,
-      migrationFolder,
-      client: this._client,
-    });
+    const resolvedMigrationsFolder = this.findMigrationsFolder(migrationFolder);
+
+    try {
+      console.log(`[pg] Starting migrations from: ${path.resolve(resolvedMigrationsFolder)}`);
+      const start = performance.now();
+
+      // await this._client`CREATE EXTENSION IF NOT EXISTS postgis;`;
+      await this._client`CREATE EXTENSION IF NOT EXISTS btree_gist;`;
+      await this._client`CREATE EXTENSION IF NOT EXISTS "pg_trgm";`;
+
+      await migrate(this._db, {
+        migrationsFolder: resolvedMigrationsFolder,
+      });
+
+      console.log(
+        `[pg] All migration steps completed in ${(performance.now() - start).toFixed(2)}ms`,
+      );
+    } catch (error) {
+      console.error("[pg] Migration failed:\n", error);
+      throw error;
+    }
   }
 }
 
 export type PgDbInstance<T extends PgDb<any>> = DbInstance<T>;
 export type PgDbTransaction<T extends PgDb<any>> = DbTransaction<T>;
-
-export type MigrationConfig = {
-  dbUrl?: string;
-  migrationFolder?: string;
-  client?: SQL;
-};

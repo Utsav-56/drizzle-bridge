@@ -1,6 +1,11 @@
-import { sql, type SQL } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { customType, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { assertValidRange, toUtcIso, type TstzRange, type TstzRangeSqlHelper } from "../shared";
+import {
+  assertValidRange,
+  toUtcIso,
+  type TstzRange,
+  type TstzRangeSqlHelper,
+} from "../custom-types/contract";
 
 function parsePgTimestamp(raw: string): Date {
   // PG emits "2026-12-07 13:22:00.123456+00" — normalize space & short offset for all JS runtimes
