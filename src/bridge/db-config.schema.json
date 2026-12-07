@@ -1,0 +1,57 @@
+{
+  "type": "object",
+  "required": [
+    "bridgeFolder",
+    "coreFilePath",
+    "migrateFilePath",
+    "migrationsFolder",
+    "schemasFolder",
+    "dbFilePath"
+  ],
+  "properties": {
+    "bridgeFolder": {
+      "description": "The path to the bridge folder (relative to the git root).",
+      "examples": [
+        "./database/bridge"
+      ],
+      "type": "string"
+    },
+    "coreFilePath": {
+      "description": "The path to the core file (relative to the git root).",
+      "examples": [
+        "./database/core.ts"
+      ],
+      "type": "string"
+    },
+    "migrateFilePath": {
+      "description": "The path to the migrations file to make the migrate method (relative to the git root).",
+      "examples": [
+        "./database/migrate.ts"
+      ],
+      "type": "string"
+    },
+    "migrationsFolder": {
+      "description": "The path to the migrations folder to put in drizzle config (relative to the git root).",
+      "examples": [
+        "./drizzle/sqlite",
+        "./drizzle/pg"
+      ],
+      "type": "string"
+    },
+    "schemasFolder": {
+      "description": "The path to the schemas/tables folder (relative to the git root).",
+      "examples": [
+        "./database/tables"
+      ],
+      "type": "string"
+    },
+    "dbFilePath": {
+      "description": "The path to the main db file (relative to the git root).",
+      "examples": [
+        "./database/db.ts"
+      ],
+      "type": "string"
+    }
+  },
+  "additionalProperties": false
+}
