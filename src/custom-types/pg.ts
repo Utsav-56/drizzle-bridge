@@ -5,7 +5,9 @@ import {
   toUtcIso,
   type TstzRange,
   type TstzRangeSqlHelper,
-} from "../custom-types/contract";
+} from "./contract";
+
+export * from "./contract";
 
 function parsePgTimestamp(raw: string): Date {
   // PG emits "2026-12-07 13:22:00.123456+00" — normalize space & short offset for all JS runtimes

@@ -115,6 +115,14 @@ export async function exportOrm(options: ExportOptions): Promise<ExportResult> {
       src: path.join(SOURCE_ROOT, "db", `${dialect}.ts`),
       dest: path.join(outDir, "db", "index.ts"),
     },
+    {
+      src: path.join(SOURCE_ROOT, "custom-types", "contract.ts"),
+      dest: path.join(outDir, "custom-types", "contract.ts"),
+    },
+    {
+      src: path.join(SOURCE_ROOT, "custom-types", `${dialect}.ts`),
+      dest: path.join(outDir, "custom-types", "index.ts"),
+    },
   ];
 
   const filesWritten: string[] = [];

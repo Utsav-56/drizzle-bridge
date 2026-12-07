@@ -78,7 +78,8 @@ async function main(): Promise<void> {
 
   if (!result.tsconfigPath) {
     const relOut = path.relative(process.cwd(), result.outDir).replaceAll("\\", "/");
-    const aliasHint = !relOut || relOut === "." ? "./*" : relOut.startsWith(".") ? `${relOut}/*` : `./${relOut}/*`;
+    const aliasHint =
+      !relOut || relOut === "." ? "./*" : relOut.startsWith(".") ? `${relOut}/*` : `./${relOut}/*`;
     console.warn(
       `Warning: No tsconfig.json found. Add "@orm/*": ["${aliasHint}"] to your tsconfig paths manually.`,
     );

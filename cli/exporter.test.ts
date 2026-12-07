@@ -42,21 +42,27 @@ describe("exportOrm", () => {
     expect(result.tsconfigUpdated).toBe(true);
     expect(result.ormAliasTarget).toBe("./orm/*");
 
-    const [coreOut, baseOut, dbOut] = await Promise.all([
+    const [coreOut, baseOut, dbOut, contractOut, customTypesOut] = await Promise.all([
       Bun.file(path.join(tmpDir, "orm/core.ts")).text(),
       Bun.file(path.join(tmpDir, "orm/db/base.ts")).text(),
       Bun.file(path.join(tmpDir, "orm/db/index.ts")).text(),
+      Bun.file(path.join(tmpDir, "orm/custom-types/contract.ts")).text(),
+      Bun.file(path.join(tmpDir, "orm/custom-types/index.ts")).text(),
     ]);
 
-    const [coreSrc, baseSrc, dbSrc] = await Promise.all([
+    const [coreSrc, baseSrc, dbSrc, contractSrc, customTypesSrc] = await Promise.all([
       Bun.file(path.join(REPO_ROOT, "src/core/sqlite.ts")).text(),
       Bun.file(path.join(REPO_ROOT, "src/db/base.ts")).text(),
       Bun.file(path.join(REPO_ROOT, "src/db/sqlite.ts")).text(),
+      Bun.file(path.join(REPO_ROOT, "src/custom-types/contract.ts")).text(),
+      Bun.file(path.join(REPO_ROOT, "src/custom-types/sqlite.ts")).text(),
     ]);
 
     expect(coreOut).toBe(coreSrc);
     expect(baseOut).toBe(baseSrc);
     expect(dbOut).toBe(dbSrc);
+    expect(contractOut).toBe(contractSrc);
+    expect(customTypesOut).toBe(customTypesSrc);
 
     const updatedTsconfigText = await Bun.file(tsconfigPath).text();
     expect(updatedTsconfigText).toContain("// Keep this comment");
@@ -140,16 +146,22 @@ describe("exportOrm", () => {
     expect(result.tsconfigUpdated).toBe(true);
     expect(result.ormAliasTarget).toBe("./src/orm/*");
 
-    const [coreOut, dbOut] = await Promise.all([
+    const [coreOut, dbOut, contractOut, customTypesOut] = await Promise.all([
       Bun.file(path.join(srcDir, "orm/core.ts")).text(),
       Bun.file(path.join(srcDir, "orm/db/index.ts")).text(),
+      Bun.file(path.join(srcDir, "orm/custom-types/contract.ts")).text(),
+      Bun.file(path.join(srcDir, "orm/custom-types/index.ts")).text(),
     ]);
-    const [coreSrc, dbSrc] = await Promise.all([
+    const [coreSrc, dbSrc, contractSrc, customTypesSrc] = await Promise.all([
       Bun.file(path.join(REPO_ROOT, "src/core/pg.ts")).text(),
       Bun.file(path.join(REPO_ROOT, "src/db/pg.ts")).text(),
+      Bun.file(path.join(REPO_ROOT, "src/custom-types/contract.ts")).text(),
+      Bun.file(path.join(REPO_ROOT, "src/custom-types/pg.ts")).text(),
     ]);
     expect(coreOut).toBe(coreSrc);
     expect(dbOut).toBe(dbSrc);
+    expect(contractOut).toBe(contractSrc);
+    expect(customTypesOut).toBe(customTypesSrc);
   });
 
   test("ignores nested compilerOptions (e.g. ts-node) and leading brace comments", () => {
@@ -199,6 +211,8 @@ describe("exportOrm", () => {
     expect(await Bun.file(path.join(tmpDir, "orm/core.ts")).exists()).toBe(true);
     expect(await Bun.file(path.join(tmpDir, "orm/db/base.ts")).exists()).toBe(true);
     expect(await Bun.file(path.join(tmpDir, "orm/db/index.ts")).exists()).toBe(true);
+    expect(await Bun.file(path.join(tmpDir, "orm/custom-types/contract.ts")).exists()).toBe(true);
+    expect(await Bun.file(path.join(tmpDir, "orm/custom-types/index.ts")).exists()).toBe(true);
 
     const badDialect = Bun.spawnSync({
       cmd: ["bun", "db-bridge", "mysql"],
