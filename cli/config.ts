@@ -2,8 +2,6 @@ import { parse } from "jsonc-parser";
 import { z } from "zod";
 
 export const bridgeConfigSchema = z.object({
-  $schema: z.string(),
-
   schemaImportPath: z.string().meta({
     description:
       "The import path for the schema file. Keep it relative to the one where tsconfig.json is located, ",

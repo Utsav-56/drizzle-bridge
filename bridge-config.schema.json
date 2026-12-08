@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schemaImportPath": {
+      "type": "string",
+      "description": "The import path for the schema file. Keep it relative to the one where tsconfig.json is located, "
+    },
+    "schemaImportAlias": {
+      "default": "@database/tables",
+      "description": "The alias for the schema import path. If not provided, it will default to '@database/tables' will be used, make sure it is part of tsconfig paths or else compile error willl occur.",
+      "type": "string"
+    },
+    "migrationsFolder": {
+      "default": ".drizzle_migrations",
+      "description": "The folder where migration files should be kept. Defaults to 'migrations'. (keep it relative, and it will create pg and sqlite subfolders for each database)",
+      "type": "string"
+    },
+    "prepare": {
+      "default": true,
+      "description": "Whether to prepare statements. Defaults to true.",
+      "type": "boolean"
+    },
+    "max": {
+      "default": 25,
+      "description": "The maximum number of connections in the pool. Defaults to 25.",
+      "type": "number"
+    },
+    "idleTimeout": {
+      "default": 30,
+      "description": "The idle timeout for connections in seconds. Defaults to 30.",
+      "type": "number"
+    }
+  },
+  "required": [
+    "schemaImportPath",
+    "schemaImportAlias",
+    "migrationsFolder",
+    "prepare",
+    "max",
+    "idleTimeout"
+  ],
+  "additionalProperties": false
+}

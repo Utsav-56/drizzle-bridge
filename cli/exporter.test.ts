@@ -232,4 +232,17 @@ describe("exportOrm", () => {
     expect(extraPositional.exitCode).toBe(1);
     expect(extraPositional.stderr.toString()).toContain("Unexpected extra argument(s): ./src");
   });
+
+  test("CLI init creates the bridge config", async () => {
+    const configPath = "config/drizzle-bridge.config.json";
+    const result = Bun.spawnSync({
+      cmd: ["bun", "db-bridge", "init", "--root-dir", tmpDir, "--config-path", configPath],
+      cwd: REPO_ROOT,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(await Bun.file(path.join(tmpDir, configPath)).exists()).toBe(true);
+  });
 });

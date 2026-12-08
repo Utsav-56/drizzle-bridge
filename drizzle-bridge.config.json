@@ -1,0 +1,9 @@
+{
+  "$schema": "./node_modules/drizzle-bridge/bridge-config.schema.json",
+  "schemaImportPath": "./database/tables/index.ts",
+  "schemaImportAlias": "@database/tables",
+  "migrationsFolder": ".drizzle_migrations",
+  "prepare": true,
+  "max": 25,
+  "idleTimeout": 30
+}
