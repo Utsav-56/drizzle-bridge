@@ -49,6 +49,23 @@ export const tsconfigSchema = z.object({
 
 export type TsconfigShape = z.infer<typeof tsconfigSchema>;
 
+export const envFileSchema = z.object({
+  USE_DB: z.enum(["pg", "sqlite"]).optional(),
+  DB_URL: z.string().optional(),
+  NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+});
+
+export type EnvFileShape = z.infer<typeof envFileSchema>;
+
+export function validateEnv(): EnvFileShape {
+  const envVars = process.env;
+  const result = envFileSchema.safeParse(envVars);
+  if (!result.success) {
+    throw new Error(`Invalid .env : ${result.error.message}`);
+  }
+  return result.data;
+}
+
 export function validateTsconfig(rawText: string): TsconfigShape {
   const parsedJsonC = parse(rawText); // always parse json c or else the zod will crash
 
@@ -63,4 +80,18 @@ export async function writeJsonSchemaForBridgeConfig(path: string): Promise<void
   const schema = bridgeConfigSchema.toJSONSchema();
   const content = JSON.stringify(schema, null, 2);
   await Bun.write(path, content);
+}
+
+export function toJsonSchema<T extends z.ZodObject>(schema: T): string {
+  const jsonSchema = schema.toJSONSchema();
+  return JSON.stringify(jsonSchema, null, 2);
+}
+
+export async function getBridgeConfigFromFile(filePath: string): Promise<BridgeConfig> {
+  const file = Bun.file(filePath);
+  if (!(await file.exists())) {
+    throw new Error(`Bridge config file not found: ${filePath}`);
+  }
+  const rawText = await file.text();
+  return validateBridgeConfig(rawText);
 }

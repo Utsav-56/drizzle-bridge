@@ -1,5 +1,5 @@
 {
-  "$schema": "./node_modules/drizzle-bridge/bridge-config.schema.json",
+  "$schema": "orm/bridge-config.schema.json",
   "schemaImportPath": "./database/tables/index.ts",
   "schemaImportAlias": "@database/tables",
   "migrationsFolder": ".drizzle_migrations",

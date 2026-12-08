@@ -1,19 +1,9 @@
-import {
-  type HasDefault,
-  type HasRuntimeDefault,
-  type SQL,
-  type Writable,
-  and,
-  eq,
-  getTableName,
-  sql,
-} from "drizzle-orm";
+import { type HasDefault, type HasRuntimeDefault, type SQL, type Writable, sql } from "drizzle-orm";
 import type {
-  PgDateConfig,
   PgNumericConfig,
   PgTextConfig,
-  PgTimestampConfig,
   PgVarcharConfig,
+  Precision,
   TimeConfig,
 } from "drizzle-orm/pg-core";
 import * as sqlite from "drizzle-orm/sqlite-core";
@@ -254,44 +244,44 @@ type TextBuilderWithDefaultNow = TextBase & {
   defaultNow: () => HasRuntimeDefault<HasDefault<TextBase>>;
 };
 
-export function timestamp<TMode extends "date" | "string" = "date">(
-  a?: string | PgTimestampConfig<TMode>,
-  b?: PgTimestampConfig<TMode>,
-): TMode extends "string" ? TextBuilderWithDefaultNow : TimestampBuilderWithDefaultNow {
-  const { name, config } = resolveArgs(a, b);
+// export function timestamp<TMode extends "date" | "string" = "date">(
+//   a?: string | PgTimestampConfig<TMode>,
+//   b?: PgTimestampConfig<TMode>,
+// ): TMode extends "string" ? TextBuilderWithDefaultNow : TimestampBuilderWithDefaultNow {
+//   const { name, config } = resolveArgs(a, b);
 
-  if (config?.mode === "string") {
-    const builder = (name ? sqlite.text(name) : sqlite.text()) as TextBuilderWithDefaultNow;
-    builder.defaultNow = () => builder.$defaultFn(() => new Date().toISOString());
-    return builder as TMode extends "string"
-      ? TextBuilderWithDefaultNow
-      : TimestampBuilderWithDefaultNow;
-  }
+//   if (config?.mode === "string") {
+//     const builder = (name ? sqlite.text(name) : sqlite.text()) as TextBuilderWithDefaultNow;
+//     builder.defaultNow = () => builder.$defaultFn(() => new Date().toISOString());
+//     return builder as TMode extends "string"
+//       ? TextBuilderWithDefaultNow
+//       : TimestampBuilderWithDefaultNow;
+//   }
 
-  const builder = (
-    name ? sqlite.integer(name, { mode: "timestamp_ms" }) : sqlite.integer({ mode: "timestamp_ms" })
-  ) as TimestampBuilderWithDefaultNow;
-  builder.defaultNow = () => builder.$defaultFn(() => new Date());
-  return builder as TMode extends "string"
-    ? TextBuilderWithDefaultNow
-    : TimestampBuilderWithDefaultNow;
-}
+//   const builder = (
+//     name ? sqlite.integer(name, { mode: "timestamp_ms" }) : sqlite.integer({ mode: "timestamp_ms" })
+//   ) as TimestampBuilderWithDefaultNow;
+//   builder.defaultNow = () => builder.$defaultFn(() => new Date());
+//   return builder as TMode extends "string"
+//     ? TextBuilderWithDefaultNow
+//     : TimestampBuilderWithDefaultNow;
+// }
 
 // ============================================================================
 // 14. DATE
 //     PG's `date` has two modes: "date" (JS Date) and "string" (YYYY-MM-DD).
 //     mode:"date" → timestamp integer path; mode:"string" → plain text column.
 // ============================================================================
-export function date<TMode extends "date" | "string" = "string">(
-  a?: string | PgDateConfig<TMode>,
-  b?: PgDateConfig<TMode>,
-) {
-  const { name, config } = resolveArgs(a, b);
-  if (config?.mode === "date") {
-    return timestamp(name, { mode: "date" });
-  }
-  return name ? sqlite.text(name) : sqlite.text();
-}
+// export function date<TMode extends "date" | "string" = "string">(
+//   a?: string | PgDateConfig<TMode>,
+//   b?: PgDateConfig<TMode>,
+// ) {
+//   const { name, config } = resolveArgs(a, b);
+//   if (config?.mode === "date") {
+//     return timestamp(name, { mode: "date" });
+//   }
+//   return name ? sqlite.text(name) : sqlite.text();
+// }
 
 // ============================================================================
 // 15. TIME
@@ -414,4 +404,63 @@ export function cleanIlike(column: sqlite.AnySQLiteColumn, query?: string): SQL 
   const pattern = cleanSearchQuery(query);
   if (!pattern) return undefined;
   return sql`lower(${column}) LIKE ${pattern}`;
+}
+
+// SQLite expression that produces an exact ISO-8601 UTC string: "2026-12-08T04:01:00.123Z"
+export const sqliteUtcNow = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
+
+const baseTimestamp = sqlite.customType<{
+  data: Date;
+  driverData: string;
+  config: { withTimezone?: boolean };
+}>({
+  dataType() {
+    return "text";
+  },
+  // JS Date -> SQLite UTC String
+  toDriver(value: Date | string): string {
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      throw new Error(`Invalid Date passed to timestamp column: ${value}`);
+    }
+    return date.toISOString();
+  },
+  // SQLite UTC String -> JS Date
+  fromDriver(value: string): Date {
+    // Safeguard: If a raw SQLite datetime ("YYYY-MM-DD HH:MM:SS") was inserted manually,
+    // normalize it to ISO-8601 UTC so JS doesn't parse it in local server time.
+    const normalized = value.includes("T") ? value : `${value.replace(" ", "T")}Z`;
+    return new Date(normalized);
+  },
+});
+
+export function timestamp<TName extends string>(
+  name: TName,
+  config?: {
+    precision?: Precision;
+    withTimezone?: boolean;
+  },
+) {
+  const column = baseTimestamp(name, config);
+
+  // Attach .defaultNow() to match PostgreSQL's Drizzle API
+  return Object.assign(column, {
+    defaultNow() {
+      return column.default(sqliteUtcNow);
+    },
+  });
+}
+
+export function getTimeStampColumns() {
+  return {
+    createdAt: timestamp("created_at", {
+      withTimezone: true,
+    })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  };
 }

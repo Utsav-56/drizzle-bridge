@@ -1,18 +1,8 @@
 export * from "drizzle-orm/pg-core";
 
-import { type SQL, getTableName, ilike, sql } from "drizzle-orm";
-import type { PgColumn, PgDatabase } from "drizzle-orm/pg-core";
-import {
-  type AnyPgColumn,
-  type PgTableWithColumns,
-  boolean,
-  customType,
-  integer,
-  pgEnum,
-  text,
-  timestamp,
-  uuid,
-} from "drizzle-orm/pg-core";
+import { type SQL, ilike } from "drizzle-orm";
+import type { PgDatabase, PgTimestampConfig } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, timestamp as pgTimestamp } from "drizzle-orm/pg-core";
 
 // if this core file is in use then it is auto false
 export const isSqlite = false;
@@ -57,12 +47,25 @@ export function cleanIlike(column: AnyPgColumn, query?: string): SQL | undefined
   return ilike(column, pattern);
 }
 
-export const timeStampColumns = {
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at")
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
-} as const;
+export function timestamp<TName extends string>(name: TName, config?: PgTimestampConfig<"string">) {
+  const column = pgTimestamp(name, {
+    withTimezone: config?.withTimezone ?? true,
+  });
+  return column;
+}
+
+export function getTimeStampColumns() {
+  return {
+    createdAt: timestamp("created_at", {
+      withTimezone: true,
+    })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  };
+}
 
 export type AnyPgDb = PgDatabase<any, any>;
