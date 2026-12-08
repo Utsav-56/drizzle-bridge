@@ -103,7 +103,7 @@ import path from "node:path";
 
 export default defineConfig({
   dialect: "${drizzleDialect}",
-  out: "./.drizzle_unseen/${dialect}",
+  out: "./${bridgeConfig.migrationsFolder}/${dialect}",
   schema: path.resolve(import.meta.dir, "${bridgeConfig.schemaImportPath}"),
 });
 `;
