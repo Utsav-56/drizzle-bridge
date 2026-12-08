@@ -1,26 +1,17 @@
-import { mkdir } from "fs/promises";
 import { applyEdits, modify } from "jsonc-parser";
 import { existsSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { type BridgeConfig, validateBridgeConfig, validateTsconfig } from "./config";
+import { type BridgeConfig, validateTsconfig, writeJsonSchemaForBridgeConfig } from "./config";
 
 export const possibleDialects = ["sqlite", "pg"] as const;
 export type Dialect = (typeof possibleDialects)[number];
 
-export function isDialect(value: string | undefined | null): value is Dialect {
-  if (!value) {
-    return false;
-  }
-
-  return (possibleDialects as readonly string[]).includes(value);
-}
-
-// must be given by the cli even with default it can never be undefined
 export type ExportOptions = {
   dialect: Dialect;
   rootDir: string;
   outDir: string;
-  birdgeConfig: BridgeConfig;
+  bridgeConfig: BridgeConfig;
 };
 
 export type ExportResult = {
@@ -34,270 +25,165 @@ export type ExportResult = {
 };
 
 const SOURCE_ROOT = path.resolve(import.meta.dir, "../src");
+const DIALECT_FILES = new Set(["pg.ts", "sqlite.ts"]);
 
-export function walkDirForFilePath(
-  startDir: string,
-  targetFileName: string,
-  walkLimit?: number,
-): string | null {
-  let currentDir = path.resolve(startDir);
-  const limit = walkLimit ?? 10;
-
-  for (let i = 0; i < limit; i++) {
-    const candidate = path.join(currentDir, targetFileName);
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-
-    const parentDir = path.dirname(currentDir);
-    if (parentDir === currentDir) {
-      return null;
-    }
-    currentDir = parentDir;
+function findTsconfig(startDir: string, maxDepth = 10): string | null {
+  let dir = path.resolve(startDir);
+  for (let i = 0; i < maxDepth; i++) {
+    const candidate = path.join(dir, "tsconfig.json");
+    if (existsSync(candidate)) return candidate;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
   }
-
   return null;
 }
 
-export function findTsconfigPath(startDir: string): string | null {
-  return walkDirForFilePath(startDir, "tsconfig.json");
-}
-
-function toPosixAliasTarget(baseDir: string, outDir: string): string {
-  let rel = path.relative(baseDir, outDir).split(path.sep).join("/");
-  if (!rel || rel === ".") {
-    return "./*";
-  }
-  if (!rel.startsWith(".")) {
-    rel = `./${rel}`;
-  }
-  return `${rel}/*`;
-}
-
-export function setOrmPathInTsconfig(rawText: string, aliasTarget: string): string {
-  const edits = modify(rawText, ["compilerOptions", "paths", "@orm/*"], [aliasTarget], {
-    formattingOptions: {
-      tabSize: 2,
-      insertSpaces: true,
-      eol: rawText.includes("\r\n") ? "\r\n" : "\n",
-    },
-  });
-  return applyEdits(rawText, edits);
-}
-
-async function ensureOrmPathAlias(
-  tsconfigPath: string,
-  outDir: string,
-): Promise<{ updated: boolean; aliasTarget: string }> {
+async function ensureOrmPathAlias(tsconfigPath: string, outDir: string) {
   const rawText = await Bun.file(tsconfigPath).text();
-  const parsed = validateTsconfig(rawText);
+  const { compilerOptions } = validateTsconfig(rawText);
 
-  const tsconfigDir = path.dirname(tsconfigPath);
-  const baseUrl = parsed.compilerOptions?.baseUrl;
-  const resolveBase = baseUrl ? path.resolve(tsconfigDir, baseUrl) : tsconfigDir;
-  const aliasTarget = toPosixAliasTarget(resolveBase, outDir);
+  const baseDir = path.resolve(path.dirname(tsconfigPath), compilerOptions?.baseUrl ?? ".");
+  const rel = path.relative(baseDir, outDir).replaceAll(path.sep, "/");
+  const aliasTarget = rel.startsWith("..") ? `${rel}/*` : `./${rel ? `${rel}/` : ""}*`;
 
-  const existing = parsed.compilerOptions?.paths?.["@orm/*"];
-  if (Array.isArray(existing) && existing.length === 1 && existing[0] === aliasTarget) {
+  const existing = compilerOptions?.paths?.["@orm/*"];
+  if (existing?.length === 1 && existing[0] === aliasTarget) {
     return { updated: false, aliasTarget };
   }
 
-  const nextText = setOrmPathInTsconfig(rawText, aliasTarget);
-  await Bun.write(tsconfigPath, nextText);
+  // Formatting is left empty because oxfmt handles it externally
+  const edits = modify(rawText, ["compilerOptions", "paths", "@orm/*"], [aliasTarget], {});
+  await Bun.write(tsconfigPath, applyEdits(rawText, edits));
   return { updated: true, aliasTarget };
 }
 
-type DirScanResult = {
-  hasExtraFiles: boolean;
-  extraFiles: string[];
-};
-type ScanResult = Map<string, DirScanResult>;
+async function copyDialectFiles(dialect: Dialect, outDir: string): Promise<string[]> {
+  const written: string[] = [];
+  const entries = await readdir(SOURCE_ROOT, { withFileTypes: true });
+  const dialectFile = `${dialect}.ts`;
 
-async function scanSrcDir(): Promise<ScanResult> {
-  const srcDir = SOURCE_ROOT;
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
 
-  const glob = new Bun.Glob("*/*");
-  const filesByDir = new Map<string, string[]>();
+    const srcDir = path.join(SOURCE_ROOT, entry.name);
+    const files = await readdir(srcDir);
+    if (!files.includes(dialectFile)) continue;
 
-  for await (const entry of glob.scan({
-    cwd: srcDir,
-    followSymlinks: false,
-    onlyFiles: false,
-    absolute: true,
-  })) {
-    const dirName = path.dirname(entry);
-    const fileName = path.basename(entry);
+    const extraFiles = files.filter((f) => !DIALECT_FILES.has(f));
 
-    if (!filesByDir.has(dirName)) {
-      filesByDir.set(dirName, []);
-    }
-    filesByDir.get(dirName)?.push(fileName);
-  }
-
-  const result: ScanResult = new Map();
-
-  for (const [dir, files] of filesByDir) {
-    const hasPgTs = files.includes("pg.ts");
-    const hasSqliteTs = files.includes("sqlite.ts");
-
-    if (!hasPgTs && !hasSqliteTs) {
-      continue; // not a valid dir to scan for our purposes
-    }
-
-    const extraFiles = files.filter((f) => f !== "pg.ts" && f !== "sqlite.ts");
-    if (extraFiles.length > 0) {
-      result.set(dir, { hasExtraFiles: true, extraFiles });
-    } else {
-      result.set(dir, { hasExtraFiles: false, extraFiles: [] });
-    }
-  }
-  return result;
-}
-
-async function copyFile(src: string, dest: string): Promise<void> {
-  const content = await Bun.file(src).arrayBuffer();
-  await Bun.write(dest, content);
-}
-
-async function exportFiles(options: ExportOptions): Promise<void> {
-  const res = await scanSrcDir();
-
-  for (const [dir, scanResult] of res) {
-    const dirName = path.basename(dir);
-    const indexFileSource = path.join(dir, `${options.dialect}.ts`);
-
-    if (!scanResult.hasExtraFiles) {
-      const dest = path.join(options.outDir, `${dirName}.ts`);
-      await copyFile(indexFileSource, dest);
+    if (extraFiles.length === 0) {
+      const dest = path.join(outDir, `${entry.name}.ts`);
+      await Bun.write(dest, Bun.file(path.join(srcDir, dialectFile)));
+      written.push(dest);
       continue;
     }
 
-    // if it has extra then we need to copy the dir itself
-    const destDir = path.join(options.outDir, dirName);
-    await mkdir(destDir, { recursive: true });
+    const destDir = path.join(outDir, entry.name);
+    const indexDest = path.join(destDir, "index.ts");
+    await Bun.write(indexDest, Bun.file(path.join(srcDir, dialectFile)));
+    written.push(indexDest);
 
-    const indexFileDest = path.join(destDir, "index.ts");
-    await copyFile(indexFileSource, indexFileDest);
-
-    for (const extraFile of scanResult.extraFiles) {
-      const source = path.join(dir, extraFile);
-      const dest = path.join(destDir, extraFile);
-      await copyFile(source, dest);
+    for (const file of extraFiles) {
+      const dest = path.join(destDir, file);
+      await Bun.write(dest, Bun.file(path.join(srcDir, file)));
+      written.push(dest);
     }
   }
+
+  return written;
 }
 
-async function readConfig(filePath?: string): Promise<BridgeConfig> {
-  const configPath = filePath ?? path.resolve(process.cwd(), "drizzle-bridge.config.json");
+async function writeDrizzleConfig({ dialect, rootDir, bridgeConfig }: ExportOptions) {
+  const configPath = path.join(rootDir, "drizzle.config.ts");
+  const drizzleDialect = dialect === "pg" ? "postgresql" : "sqlite";
 
-  const file = Bun.file(configPath);
-  if (!file.exists()) {
-    throw new Error(`Config file not found: ${configPath}`);
-  }
-
-  const rawText = await file.text();
-  return validateBridgeConfig(rawText);
-}
-
-async function writeDrizzleConfigFile(exportConfig: ExportOptions): Promise<void> {
-  const configPath = path.join(exportConfig.rootDir, "drizzle.config.json");
-
-  let dialect;
-
-  if (exportConfig.dialect === "pg") {
-    dialect = "postgresql";
-  } else if (exportConfig.dialect === "sqlite") {
-    dialect = "sqlite";
-  } else {
-    throw new Error(`Unsupported dialect: ${exportConfig.dialect}`);
-  }
-
-  const template = `
-import { defineConfig } from "drizzle-kit";
+  const content = `import { defineConfig } from "drizzle-kit";
 import path from "node:path";
 
 export default defineConfig({
-  dialect: "${dialect}",
-  out: "./.drizzle_unseen/${exportConfig.dialect}",
-  schema: path.resolve(import.meta.dir, "${exportConfig.birdgeConfig.schemaImportPath}"),
-});  
+  dialect: "${drizzleDialect}",
+  out: "./.drizzle_unseen/${dialect}",
+  schema: path.resolve(import.meta.dir, "${bridgeConfig.schemaImportPath}"),
+});
 `;
+  await Bun.write(configPath, content);
+  return configPath;
 }
 
-async function writeClientFile(exportConfig: ExportOptions): Promise<void> {
-  const clientFilePath = path.join(exportConfig.outDir, "client.ts");
-  const bridgeConfig = exportConfig.birdgeConfig;
+async function writeClientFile({ dialect, outDir, bridgeConfig }: ExportOptions) {
+  const clientPath = path.join(outDir, "client.ts");
+  const dbClass = dialect === "pg" ? "PgDb" : "SqliteDb";
 
-  const clientFileContent = `
-import * as schema from "${bridgeConfig.schemaImportAlias}";
+  const content = `import * as schema from "${bridgeConfig.schemaImportAlias}";
+import { ${dbClass} } from "./db";
+import type { DbTransaction as Trans} from "./db/base";
 
-// PostgreSQL
-export const dbClient = new PgDb(pgSchema, { shouldRunMigrations: true, pool: {} });
-await pgClient.init(); // or: const pgClient = await PgDb.create(pgSchema, { shouldRunMigrations: true });
 
+const dbClient = new ${dbClass}(schema, { shouldRunMigrations: true });
 await dbClient.init();
+
+export const db = dbClient.db;
+
+export type DbTransaction = Trans<typeof dbClient>
+export type DB = typeof db
 `;
+  await Bun.write(clientPath, content);
+  return clientPath;
 }
 
-// const res = await scanSrcDir();
-// console.log("Scan result:", res);
+function appendSchemaPathToJson(rawJson: string, schemaImportPath: string): string {
+  const json = JSON.parse(rawJson);
+  json["$schema"] = schemaImportPath;
+  return JSON.stringify(json, null, 2);
+}
 
-// export async function exportOrm(options: ExportOptions): Promise<ExportResult> {
-//   const { dialect } = options;
-//   const rootDir = path.resolve(options.rootDir ?? process.cwd());
-//   const outDir = path.resolve(rootDir, options.outDir ?? "./orm");
+export async function exportJsonSchema(options: ExportOptions): Promise<void> {
+  const rootDir = path.resolve(options.rootDir);
+  const outDir = path.resolve(rootDir, options.outDir);
 
-//   const fileMappings: Array<{ src: string; dest: string }> = [
-//     {
-//       src: path.join(SOURCE_ROOT, "core", `${dialect}.ts`),
-//       dest: path.join(outDir, "core.ts"),
-//     },
-//     {
-//       src: path.join(SOURCE_ROOT, "db", "base.ts"),
-//       dest: path.join(outDir, "db", "base.ts"),
-//     },
-//     {
-//       src: path.join(SOURCE_ROOT, "db", `${dialect}.ts`),
-//       dest: path.join(outDir, "db", "index.ts"),
-//     },
-//     {
-//       src: path.join(SOURCE_ROOT, "custom-types", "contract.ts"),
-//       dest: path.join(outDir, "custom-types", "contract.ts"),
-//     },
-//     {
-//       src: path.join(SOURCE_ROOT, "custom-types", `${dialect}.ts`),
-//       dest: path.join(outDir, "custom-types", "index.ts"),
-//     },
-//   ];
+  const jsonSchemaPath = path.join(outDir, "bridge-config.schema.json");
+  const relativeToRootPath = path.relative(rootDir, jsonSchemaPath);
 
-//   const filesWritten: string[] = [];
+  const jsonFilePath = path.join(rootDir, "drizzle-bridge.config.json");
 
-//   for (const { src, dest } of fileMappings) {
-//     if (!existsSync(src)) {
-//       throw new Error(`Source template not found: ${src}`);
-//     }
-//     mkdirSync(path.dirname(dest), { recursive: true });
-//     await Bun.write(dest, Bun.file(src));
-//     filesWritten.push(dest);
-//   }
+  const file = Bun.file(jsonFilePath);
 
-//   const tsconfigPath = findTsconfigPath(rootDir);
-//   let tsconfigUpdated = false;
-//   let ormAliasTarget: string | null = null;
+  if (await file.exists()) {
+    const rawText = await file.text();
+    const updatedText = appendSchemaPathToJson(rawText, relativeToRootPath);
+    await Bun.write(jsonFilePath, updatedText);
+    return;
+  }
 
-//   if (tsconfigPath) {
-//     const aliasResult = await ensureOrmPathAlias(tsconfigPath, outDir);
-//     tsconfigUpdated = aliasResult.updated;
-//     ormAliasTarget = aliasResult.aliasTarget;
-//   }
+  const updatedText = appendSchemaPathToJson("{}", relativeToRootPath);
+  await Bun.write(jsonFilePath, updatedText);
+  await writeJsonSchemaForBridgeConfig(jsonFilePath);
+}
 
-//   return {
-//     dialect,
-//     rootDir,
-//     outDir,
-//     filesWritten,
-//     tsconfigPath,
-//     tsconfigUpdated,
-//     ormAliasTarget,
-//   };
-// }
+export async function exportOrm(options: ExportOptions): Promise<ExportResult> {
+  const rootDir = path.resolve(options.rootDir);
+  const outDir = path.resolve(rootDir, options.outDir);
+  const resolved: ExportOptions = { ...options, rootDir, outDir };
+
+  const filesWritten = [
+    ...(await copyDialectFiles(options.dialect, outDir)),
+    await writeDrizzleConfig(resolved),
+    await writeClientFile(resolved),
+  ];
+
+  await exportJsonSchema(resolved);
+
+  const tsconfigPath = findTsconfig(rootDir);
+  const alias = tsconfigPath ? await ensureOrmPathAlias(tsconfigPath, outDir) : null;
+
+  return {
+    dialect: options.dialect,
+    rootDir,
+    outDir,
+    filesWritten,
+    tsconfigPath,
+    tsconfigUpdated: alias?.updated ?? false,
+    ormAliasTarget: alias?.aliasTarget ?? null,
+  };
+}
