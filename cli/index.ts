@@ -1,97 +1,47 @@
 #!/usr/bin/env bun
-import path from "node:path";
-import { parseArgs } from "node:util";
 
-import { DIALECTS, exportOrm, isDialect } from "./exporter";
+import { type ExportOptions, possibleDialects } from "./exporter";
 
-function printUsage(): void {
-  console.log(`Usage:
-  bun db-bridge <dialect> [options]
+import cac from "cac";
+import { z } from "zod";
+import { validateBridgeConfig } from "./config";
 
-Arguments:
-  dialect               Database dialect to export (${DIALECTS.join(" | ")})
+const cliOptionsSchema = z.object({
+  dialect: z.enum(possibleDialects),
+  rootDir: z.string().default(process.cwd()),
+  outDir: z.string().default("./orm"),
+  configPath: z.string().default("./drizzle-bridge.config.json"),
+});
 
-Options:
-  --root-dir <path>     Project root directory (default: current working directory)
-  --out-dir <path>      Output directory relative to root-dir (default: ./orm)
-  -h, --help            Show this help message
+type CliOptions = z.infer<typeof cliOptionsSchema>;
 
-Examples:
-  bun db-bridge sqlite
-  bun db-bridge pg
-  bun db-bridge sqlite --root-dir ./src --out-dir ./orm
-  bun db-bridge pg --root-dir ./src --out-dir ./orm`);
-}
+const cli = cac("db-bridge");
 
-async function main(): Promise<void> {
-  let parsed;
-  try {
-    parsed = parseArgs({
-      args: Bun.argv.slice(2),
-      allowPositionals: true,
-      options: {
-        "root-dir": { type: "string" },
-        "out-dir": { type: "string" },
-        help: { type: "boolean", short: "h", default: false },
-      },
-    });
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    printUsage();
-    process.exit(1);
-  }
+cli
+  .command("<dialect>", `Database dialect (${possibleDialects.join(" | ")})`)
+  .option("--root-dir <path>", "Project root directory")
+  .option("--out-dir <path>", "Output directory relative to root-dir")
+  .option("--config-path <path>", "Path to config file")
+  .example("  bun db-bridge sqlite")
+  .example("  bun db-bridge pg --root-dir ./src --out-dir ./orm")
+  .action(async (dialect, rawOptions) => {
+    const parsed = cliOptionsSchema.safeParse({ dialect, ...rawOptions });
 
-  const { values, positionals } = parsed;
+    if (!parsed.success) {
+      console.error("Invalid CLI arguments:\n", z.prettifyError(parsed.error));
+      process.exit(1);
+    }
 
-  if (values.help) {
-    printUsage();
-    return;
-  }
+    const configOptionsText = await Bun.file(parsed.data.configPath).text();
+    const configOptions = validateBridgeConfig(configOptionsText);
 
-  if (positionals.length > 1) {
-    console.error(`Unexpected extra argument(s): ${positionals.slice(1).join(" ")}`);
-    printUsage();
-    process.exit(1);
-  }
+    const finalOptions: ExportOptions = {
+      ...parsed.data,
+      birdgeConfig: configOptions,
+    };
 
-  const rawDialect = positionals[0];
-  if (!isDialect(rawDialect)) {
-    console.error(
-      rawDialect
-        ? `Invalid dialect "${rawDialect}". Expected one of: ${DIALECTS.join(", ")}.`
-        : `Missing required <dialect> argument (${DIALECTS.join(" | ")}).`,
-    );
-    printUsage();
-    process.exit(1);
-  }
-
-  const result = await exportOrm({
-    dialect: rawDialect,
-    rootDir: values["root-dir"],
-    outDir: values["out-dir"],
+    const options: CliOptions = parsed.data;
   });
 
-  console.log(`Exported ${result.dialect} ORM files to ${result.outDir}:`);
-  for (const file of result.filesWritten) {
-    console.log(`  - ${path.relative(process.cwd(), file) || file}`);
-  }
-
-  if (!result.tsconfigPath) {
-    const relOut = path.relative(process.cwd(), result.outDir).replaceAll("\\", "/");
-    const aliasHint =
-      !relOut || relOut === "." ? "./*" : relOut.startsWith(".") ? `${relOut}/*` : `./${relOut}/*`;
-    console.warn(
-      `Warning: No tsconfig.json found. Add "@orm/*": ["${aliasHint}"] to your tsconfig paths manually.`,
-    );
-  } else if (result.tsconfigUpdated) {
-    console.log(
-      `Updated ${path.relative(process.cwd(), result.tsconfigPath)}: added "@orm/*": ["${result.ormAliasTarget}"]`,
-    );
-  } else {
-    console.log(
-      `Skipped tsconfig update (${path.relative(process.cwd(), result.tsconfigPath)} already defines "@orm/*": ["${result.ormAliasTarget}"])`,
-    );
-  }
-}
-
-await main();
+cli.help();
+cli.parse();
