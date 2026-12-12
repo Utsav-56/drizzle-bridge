@@ -1,4 +1,5 @@
 export * from "drizzle-orm/pg-core";
+export { arrayContained, arrayContains, arrayOverlaps, ilike, notIlike } from "drizzle-orm";
 
 import { type SQL, ilike } from "drizzle-orm";
 import type { PgDatabase, PgTimestampConfig } from "drizzle-orm/pg-core";

@@ -1,4 +1,15 @@
-import { type HasDefault, type HasRuntimeDefault, type SQL, type Writable, sql } from "drizzle-orm";
+import {
+  type Column,
+  type GetColumnData,
+  type HasDefault,
+  type HasRuntimeDefault,
+  is,
+  type Placeholder,
+  type SQL,
+  type SQLWrapper,
+  type Writable,
+  sql,
+} from "drizzle-orm";
 import type {
   PgNumericConfig,
   PgTextConfig,
@@ -8,11 +19,18 @@ import type {
 } from "drizzle-orm/pg-core";
 import * as sqlite from "drizzle-orm/sqlite-core";
 import {
+  type IndexColumn,
+  type IndexConfig,
+  type SQLiteTable,
   type SQLiteTextBuilderInitial,
   type SQLiteTimestampBuilderInitial,
+  Index,
   IndexBuilder,
   IndexBuilderOn,
 } from "drizzle-orm/sqlite-core";
+
+export const isSqlite = true;
+export const isPg = false;
 
 // ============================================================================
 // Re-export SQLite-core primitives that have no pg-core naming conflict.
@@ -77,17 +95,153 @@ function resolveArgs<TConfig extends object>(
 }
 
 // ============================================================================
+// 2.5 ARRAY SUPPORT (PG `.array(size?)` → SQLite JSON text column)
+//     PostgreSQL supports `.array(size?)` on every column builder.
+//     SQLite has no native array type; we serialize arrays as JSON text with
+//     element-aware codecs (e.g., Date <-> ISO-8601 UTC string, bigint <->
+//     string, runtime enum validation) and ignore fixed `size` bounds just
+//     like PostgreSQL does at runtime.
+// ============================================================================
+type ArrayElementCodec<TElement> = {
+  toElement?: (value: TElement) => unknown;
+  fromElement?: (value: unknown) => TElement;
+};
+
+export type SQLiteArrayColumnBuilder<TElement> = sqlite.SQLiteCustomColumnBuilder<
+  sqlite.ConvertCustomConfig<"", { data: TElement[]; driverData: string }>
+>;
+
+export type WithArray<TBuilder, TElement> = TBuilder & {
+  array: (size?: number) => SQLiteArrayColumnBuilder<TElement>;
+};
+
+function createSqliteArrayColumnBuilder<TElement>(
+  name?: string,
+  codec?: ArrayElementCodec<TElement>,
+): SQLiteArrayColumnBuilder<TElement> {
+  const arrayType = sqlite.customType<{ data: TElement[]; driverData: string }>({
+    dataType() {
+      return "text";
+    },
+    toDriver(value: TElement[]): string {
+      if (!Array.isArray(value)) {
+        throw new Error(
+          `Expected an array value for array column "${name ?? ""}", received ${typeof value}`,
+        );
+      }
+      const mapped = codec?.toElement ? value.map(codec.toElement) : value;
+      return JSON.stringify(mapped);
+    },
+    fromDriver(value: string): TElement[] {
+      let parsed: unknown;
+      if (typeof value === "string") {
+        try {
+          parsed = JSON.parse(value);
+        } catch {
+          throw new Error(`Malformed JSON array in SQLite column "${name ?? ""}": ${value}`);
+        }
+      } else {
+        parsed = value;
+      }
+
+      if (!Array.isArray(parsed)) {
+        throw new Error(
+          `Expected JSON array in SQLite column "${name ?? ""}", received ${typeof parsed}`,
+        );
+      }
+      return codec?.fromElement ? parsed.map(codec.fromElement) : (parsed as TElement[]);
+    },
+  });
+
+  return (name ? arrayType(name) : arrayType()) as SQLiteArrayColumnBuilder<TElement>;
+}
+
+function attachArray<TBuilder extends object, TElement>(
+  builder: TBuilder,
+  name?: string,
+  codec?: ArrayElementCodec<TElement>,
+): WithArray<TBuilder, TElement> {
+  return Object.assign(builder, {
+    array(_size?: number): SQLiteArrayColumnBuilder<TElement> {
+      return createSqliteArrayColumnBuilder<TElement>(name, codec);
+    },
+  });
+}
+
+function createEnumElementCodec<TValue extends string>(
+  values: readonly TValue[],
+  label: string,
+): ArrayElementCodec<TValue> {
+  const allowed = new Set<string>(values);
+  const validate = (value: unknown): TValue => {
+    if (typeof value !== "string" || !allowed.has(value)) {
+      throw new Error(
+        `Invalid enum value ${JSON.stringify(value)} for "${label}". Expected one of: ${values.join(", ")}`,
+      );
+    }
+    return value as TValue;
+  };
+  return {
+    toElement: validate,
+    fromElement: validate,
+  };
+}
+
+const bigintArrayCodec: ArrayElementCodec<bigint> = {
+  toElement(value: bigint): string {
+    if (typeof value !== "bigint") {
+      throw new Error(`Expected bigint element in bigint[] column, received ${typeof value}`);
+    }
+    return value.toString();
+  },
+  fromElement(value: unknown): bigint {
+    if (typeof value === "bigint") return value;
+    if (typeof value === "string" || typeof value === "number") {
+      return BigInt(value);
+    }
+    throw new Error(`Invalid bigint element in SQLite bigint[] column: ${String(value)}`);
+  },
+};
+
+const timestampArrayCodec: ArrayElementCodec<Date> = {
+  toElement(value: Date | string): string {
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      throw new Error(`Invalid Date passed to timestamp[] column: ${String(value)}`);
+    }
+    return date.toISOString();
+  },
+  fromElement(value: unknown): Date {
+    if (typeof value !== "string") {
+      throw new Error(`Invalid timestamp element in SQLite timestamp[] column: ${String(value)}`);
+    }
+    const normalized = value.includes("T") ? value : `${value.replace(" ", "T")}Z`;
+    const date = new Date(normalized);
+    if (Number.isNaN(date.getTime())) {
+      throw new Error(`Unparseable timestamp element in SQLite timestamp[] column: ${value}`);
+    }
+    return date;
+  },
+};
+
+// ============================================================================
 // 3. BOOLEAN
 // ============================================================================
 export function boolean(name?: string) {
-  return name ? sqlite.integer(name, { mode: "boolean" }) : sqlite.integer({ mode: "boolean" });
+  const builder = name
+    ? sqlite.integer(name, { mode: "boolean" })
+    : sqlite.integer({ mode: "boolean" });
+  return attachArray<typeof builder, boolean>(builder, name);
 }
 
 // ============================================================================
 // 4. INTEGERS & SERIALS
 // ============================================================================
 export function integer(name?: string) {
-  return name ? sqlite.integer(name, { mode: "number" }) : sqlite.integer({ mode: "number" });
+  const builder = name
+    ? sqlite.integer(name, { mode: "number" })
+    : sqlite.integer({ mode: "number" });
+  return attachArray<typeof builder, number>(builder, name);
 }
 export const smallint = integer;
 
@@ -97,7 +251,10 @@ export const smallint = integer;
  * `serial("id").primaryKey()` pattern.
  */
 export function serial(name?: string) {
-  return name ? sqlite.integer(name, { mode: "number" }) : sqlite.integer({ mode: "number" });
+  const builder = name
+    ? sqlite.integer(name, { mode: "number" })
+    : sqlite.integer({ mode: "number" });
+  return attachArray<typeof builder, number>(builder, name);
 }
 export const smallserial = serial;
 export const bigserial = serial;
@@ -106,21 +263,40 @@ export const bigserial = serial;
 // 5. BIGINT
 // ============================================================================
 export function bigint(
+  name: string,
+  config: { mode: "bigint" },
+): WithArray<sqlite.SQLiteBigIntBuilderInitial<"">, bigint>;
+export function bigint(
+  config: { mode: "bigint" },
+): WithArray<sqlite.SQLiteBigIntBuilderInitial<"">, bigint>;
+export function bigint(
+  name?: string,
+  config?: { mode: "number" },
+): WithArray<sqlite.SQLiteIntegerBuilderInitial<"">, number>;
+export function bigint(
+  config?: { mode: "number" },
+): WithArray<sqlite.SQLiteIntegerBuilderInitial<"">, number>;
+export function bigint(
   a?: string | { mode: "number" | "bigint" },
   b?: { mode: "number" | "bigint" },
 ) {
   const { name, config } = resolveArgs(a, b);
   if (config?.mode === "bigint") {
-    return name ? sqlite.blob(name, { mode: "bigint" }) : sqlite.blob({ mode: "bigint" });
+    const builder = name ? sqlite.blob(name, { mode: "bigint" }) : sqlite.blob({ mode: "bigint" });
+    return attachArray<typeof builder, bigint>(builder, name, bigintArrayCodec);
   }
-  return name ? sqlite.integer(name, { mode: "number" }) : sqlite.integer({ mode: "number" });
+  const builder = name
+    ? sqlite.integer(name, { mode: "number" })
+    : sqlite.integer({ mode: "number" });
+  return attachArray<typeof builder, number>(builder, name);
 }
 
 // ============================================================================
 // 6. FLOAT / REAL
 // ============================================================================
 export function real(name?: string) {
-  return name ? sqlite.real(name) : sqlite.real();
+  const builder = name ? sqlite.real(name) : sqlite.real();
+  return attachArray<typeof builder, number>(builder, name);
 }
 /** Alias: PostgreSQL `double precision` → SQLite `real` */
 export const doublePrecision = real;
@@ -133,7 +309,8 @@ export const doublePrecision = real;
 // ============================================================================
 export function numeric(a?: string | PgNumericConfig, b?: PgNumericConfig) {
   const { name } = resolveArgs(a, b);
-  return name ? sqlite.numeric(name) : sqlite.numeric();
+  const builder = name ? sqlite.numeric(name) : sqlite.numeric();
+  return attachArray<typeof builder, string>(builder, name);
 }
 export const decimal = numeric;
 
@@ -151,7 +328,11 @@ export function varchar<
   const opts: sqlite.SQLiteTextConfig<"text", Writable<T>, L> = {};
   if (config?.enum !== undefined) opts.enum = config.enum as Writable<T>;
   if (config?.length !== undefined) opts.length = config.length;
-  return name ? sqlite.text(name, opts) : sqlite.text(opts);
+  const builder = name ? sqlite.text(name, opts) : sqlite.text(opts);
+  const codec = config?.enum
+    ? createEnumElementCodec<T[number]>(config.enum as readonly T[number][], name ?? "varchar")
+    : undefined;
+  return attachArray<typeof builder, T[number]>(builder, name, codec);
 }
 export const char = varchar;
 
@@ -165,20 +346,28 @@ export function text<U extends string, T extends Readonly<[U, ...U[]]>>(
   const { name, config } = resolveArgs(a, b);
   const opts: sqlite.SQLiteTextConfig<"text", Writable<T>> = {};
   if (config?.enum !== undefined) opts.enum = config.enum as Writable<T>;
-  return name ? sqlite.text(name, opts) : sqlite.text(opts);
+  const builder = name ? sqlite.text(name, opts) : sqlite.text(opts);
+  const codec = config?.enum
+    ? createEnumElementCodec<T[number]>(config.enum as readonly T[number][], name ?? "text")
+    : undefined;
+  return attachArray<typeof builder, T[number]>(builder, name, codec);
 }
 
 // ============================================================================
 // 10. ENUM
 //     Polyfills `pgEnum("role", ["admin", "user"])` → callable column builder
-//     that also exposes `.enumValues` (identical to PG behaviour).
+//     that also exposes `.enumValues` and `.array()` (identical to PG behaviour).
 // ============================================================================
 export function pgEnum<U extends string, T extends Readonly<[U, ...U[]]>>(
   enumName: string,
   values: T | Writable<T>,
 ) {
   const opts = { enum: values as Writable<T> };
-  const enumFn = (name?: string) => (name ? sqlite.text(name, opts) : sqlite.text(opts));
+  const codec = createEnumElementCodec<T[number]>(values as readonly T[number][], enumName);
+  const enumFn = (name?: string) => {
+    const builder = name ? sqlite.text(name, opts) : sqlite.text(opts);
+    return attachArray<typeof builder, T[number]>(builder, name, codec);
+  };
 
   return Object.assign(enumFn, {
     enumName,
@@ -202,11 +391,13 @@ export function pgEnum<U extends string, T extends Readonly<[U, ...U[]]>>(
 type TextBase = SQLiteTextBuilderInitial<"", [string, ...string[]], undefined>;
 type TextBuilderWithDefaultRandom = TextBase & {
   defaultRandom: () => HasRuntimeDefault<HasDefault<TextBase>>;
+  array: (size?: number) => SQLiteArrayColumnBuilder<string>;
 };
 
 export function uuid(name?: string): TextBuilderWithDefaultRandom {
   const builder = (name ? sqlite.text(name) : sqlite.text()) as TextBuilderWithDefaultRandom;
   builder.defaultRandom = () => builder.$defaultFn(() => Bun.randomUUIDv7());
+  builder.array = (_size?: number) => createSqliteArrayColumnBuilder<string>(name);
   return builder;
 }
 
@@ -215,7 +406,8 @@ export function uuid(name?: string): TextBuilderWithDefaultRandom {
 //     SQLite stores JSON as text; mode:"json" makes Drizzle auto-serialise.
 // ============================================================================
 export function json(name?: string) {
-  return name ? sqlite.text(name, { mode: "json" }) : sqlite.text({ mode: "json" });
+  const builder = name ? sqlite.text(name, { mode: "json" }) : sqlite.text({ mode: "json" });
+  return attachArray<typeof builder, unknown>(builder, name);
 }
 /** Alias: PostgreSQL `jsonb` → SQLite `text` with mode:"json" */
 export const jsonb = json;
@@ -290,15 +482,9 @@ type TextBuilderWithDefaultNow = TextBase & {
 // ============================================================================
 export function time(a?: string | TimeConfig, b?: TimeConfig) {
   const { name } = resolveArgs(a, b);
-  return name ? sqlite.text(name) : sqlite.text();
+  const builder = name ? sqlite.text(name) : sqlite.text();
+  return attachArray<typeof builder, string>(builder, name);
 }
-
-import {
-  type IndexColumn,
-  type IndexConfig,
-  type SQLiteTable,
-  Index,
-} from "drizzle-orm/sqlite-core";
 
 type PgIndexMethod =
   | "btree"
@@ -400,10 +586,117 @@ export function cleanSearchQuery(query?: string): string | undefined {
   return `%${cleaned}%`;
 }
 
+export function ilike(column: Column | SQLWrapper, value: string | SQLWrapper): SQL {
+  return sql`lower(${column}) LIKE lower(${value})`;
+}
+
+export function notIlike(column: Column | SQLWrapper, value: string | SQLWrapper): SQL {
+  return sql`lower(${column}) NOT LIKE lower(${value})`;
+}
+
 export function cleanIlike(column: sqlite.AnySQLiteColumn, query?: string): SQL | undefined {
   const pattern = cleanSearchQuery(query);
   if (!pattern) return undefined;
   return sql`lower(${column}) LIKE ${pattern}`;
+}
+
+// ============================================================================
+// 16. ARRAY QUERY OPERATORS (PG `@>`, `<@`, `&&` → SQLite `json_each`)
+//     Matches Drizzle's PostgreSQL signatures and runtime semantics:
+//       • Throws on empty JS array (identical to drizzle-orm PG operators)
+//       • NULL column or NULL operand evaluates to SQL NULL (falsy in WHERE)
+//       • Uses the column's mapToDriverValue when available so Date[] / bigint[]
+//         / pgEnum[] serialize identically to stored rows
+//       • Compares JSON types + values so `true` never matches `1`, and `1`
+//         matches `1.0`
+// ============================================================================
+function serializeArrayOperand(column: unknown, values: unknown[]): string {
+  if (
+    column &&
+    typeof column === "object" &&
+    "mapToDriverValue" in column &&
+    typeof (column as { mapToDriverValue?: unknown }).mapToDriverValue === "function"
+  ) {
+    const mapped = (column as { mapToDriverValue: (v: unknown) => unknown }).mapToDriverValue(
+      values,
+    );
+    if (typeof mapped === "string") {
+      return mapped;
+    }
+  }
+
+  return JSON.stringify(
+    values.map((item) => {
+      if (item instanceof Date) return item.toISOString();
+      if (typeof item === "bigint") return item.toString();
+      return item;
+    }),
+  );
+}
+
+function resolveArrayOperand(opName: string, column: unknown, values: unknown): SQL {
+  if (Array.isArray(values)) {
+    if (values.length === 0) {
+      throw new Error(`${opName} requires at least one value`);
+    }
+    const serialized = serializeArrayOperand(column, values);
+    return sql`${serialized}`;
+  }
+  if (is(values as SQLWrapper, sqlite.SQLiteColumn) || values !== undefined) {
+    return sql`${values as SQLWrapper}`;
+  }
+  return sql`${values}`;
+}
+
+export function arrayContains<T>(
+  column: SQL.Aliased<T>,
+  values: T | Placeholder | SQLWrapper,
+): SQL;
+export function arrayContains<TColumn extends Column>(
+  column: TColumn,
+  values: GetColumnData<TColumn, "raw"> | Placeholder | SQLWrapper,
+): SQL;
+export function arrayContains<T extends SQLWrapper>(
+  column: Exclude<T, SQL.Aliased | Column>,
+  values: (unknown | Placeholder)[] | SQLWrapper,
+): SQL;
+export function arrayContains(column: SQLWrapper, values: unknown): SQL {
+  const rhs = resolveArrayOperand("arrayContains", column, values);
+  return sql`(CASE WHEN ${column} IS NULL OR ${rhs} IS NULL THEN NULL ELSE NOT EXISTS (SELECT 1 FROM json_each(${rhs}) AS _r WHERE NOT EXISTS (SELECT 1 FROM json_each(${column}) AS _c WHERE ((_c.type = _r.type OR (_c.type IN ('integer', 'real') AND _r.type IN ('integer', 'real'))) AND _c.value IS _r.value))) END)`;
+}
+
+export function arrayContained<T>(
+  column: SQL.Aliased<T>,
+  values: T | Placeholder | SQLWrapper,
+): SQL;
+export function arrayContained<TColumn extends Column>(
+  column: TColumn,
+  values: GetColumnData<TColumn, "raw"> | Placeholder | SQLWrapper,
+): SQL;
+export function arrayContained<T extends SQLWrapper>(
+  column: Exclude<T, SQL.Aliased | Column>,
+  values: (unknown | Placeholder)[] | SQLWrapper,
+): SQL;
+export function arrayContained(column: SQLWrapper, values: unknown): SQL {
+  const rhs = resolveArrayOperand("arrayContained", column, values);
+  return sql`(CASE WHEN ${column} IS NULL OR ${rhs} IS NULL THEN NULL ELSE NOT EXISTS (SELECT 1 FROM json_each(${column}) AS _c WHERE NOT EXISTS (SELECT 1 FROM json_each(${rhs}) AS _r WHERE ((_c.type = _r.type OR (_c.type IN ('integer', 'real') AND _r.type IN ('integer', 'real'))) AND _c.value IS _r.value))) END)`;
+}
+
+export function arrayOverlaps<T>(
+  column: SQL.Aliased<T>,
+  values: T | Placeholder | SQLWrapper,
+): SQL;
+export function arrayOverlaps<TColumn extends Column>(
+  column: TColumn,
+  values: GetColumnData<TColumn, "raw"> | Placeholder | SQLWrapper,
+): SQL;
+export function arrayOverlaps<T extends SQLWrapper>(
+  column: Exclude<T, SQL.Aliased | Column>,
+  values: (unknown | Placeholder)[] | SQLWrapper,
+): SQL;
+export function arrayOverlaps(column: SQLWrapper, values: unknown): SQL {
+  const rhs = resolveArrayOperand("arrayOverlaps", column, values);
+  return sql`(CASE WHEN ${column} IS NULL OR ${rhs} IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM json_each(${column}) AS _c JOIN json_each(${rhs}) AS _r ON ((_c.type = _r.type OR (_c.type IN ('integer', 'real') AND _r.type IN ('integer', 'real'))) AND _c.value IS _r.value)) END)`;
 }
 
 // SQLite expression that produces an exact ISO-8601 UTC string: "2026-12-08T04:01:00.123Z"
@@ -443,10 +736,13 @@ export function timestamp<TName extends string>(
 ) {
   const column = baseTimestamp(name, config);
 
-  // Attach .defaultNow() to match PostgreSQL's Drizzle API
+  // Attach .defaultNow() and .array() to match PostgreSQL's Drizzle API
   return Object.assign(column, {
     defaultNow() {
       return column.default(sqliteUtcNow);
+    },
+    array(_size?: number): SQLiteArrayColumnBuilder<Date> {
+      return createSqliteArrayColumnBuilder<Date>(name, timestampArrayCodec);
     },
   });
 }
