@@ -2,7 +2,7 @@ export { arrayContained, arrayContains, arrayOverlaps, ilike, notIlike } from "d
 export * from "drizzle-orm/pg-core";
 
 import { type SQL, ilike } from "drizzle-orm";
-import type { PgDatabase, PgTimestampConfig } from "drizzle-orm/pg-core";
+import type { AnyPgTable, PgDatabase, PgTimestampConfig } from "drizzle-orm/pg-core";
 import { type AnyPgColumn, timestamp as pgTimestamp, uuid } from "drizzle-orm/pg-core";
 
 // if this core file is in use then it is auto false
@@ -71,9 +71,25 @@ export function getTimeStampColumns() {
 
 export type AnyPgDb = PgDatabase<any, any>;
 
+/**
+ * The helper method to reduce the number of code,
+ *
+ * ### WHy use method ?
+ * - Drizzle attaches metadata in the columns object
+ * - so if, we use as const or top level object it is evaluated once and same idx, and constraints is attached to all columns
+ * - the issue in that is, that same spread in multiple table it will error epsecially in unique constraints in some dialects
+ *
+ * ## The solution
+ * - always and always use method for the columns that you want to add in multiple tables
+ *
+ * @returns the base column that every db tables has
+ */
 export function getBaseColumns() {
   return {
     ...getTimeStampColumns(),
     id: uuid("id").defaultRandom().primaryKey(),
   };
 }
+
+export type AnyColumn = AnyPgColumn;
+export type AnyTable = AnyPgTable;
