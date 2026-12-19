@@ -1,12 +1,8 @@
 import { sql } from "drizzle-orm";
 import { customType, type AnyPgColumn } from "drizzle-orm/pg-core";
-import {
-  assertValidRange,
-  toUtcIso,
-  type TstzRange,
-  type TstzRangeSqlHelper,
-} from "./contract";
+import { assertValidRange, toUtcIso, type TstzRange, type TstzRangeSqlHelper } from "./contract";
 
+export * from "../geometry-types";
 export * from "./contract";
 
 function parsePgTimestamp(raw: string): Date {

@@ -62,6 +62,7 @@ async function copyDialectFiles(dialect: Dialect, outDir: string): Promise<strin
   const written: string[] = [];
   const entries = await readdir(SOURCE_ROOT, { withFileTypes: true });
   const dialectFile = `${dialect}.ts`;
+  const ignoredFiles = new Set(["index.ts"]);
 
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
@@ -71,6 +72,7 @@ async function copyDialectFiles(dialect: Dialect, outDir: string): Promise<strin
     if (!files.includes(dialectFile)) continue;
 
     const extraFiles = files.filter((f) => !DIALECT_FILES.has(f));
+    // console.log(extraFiles);
 
     if (extraFiles.length === 0) {
       const dest = path.join(outDir, `${entry.name}.ts`);
@@ -85,6 +87,10 @@ async function copyDialectFiles(dialect: Dialect, outDir: string): Promise<strin
     written.push(indexDest);
 
     for (const file of extraFiles) {
+      if (ignoredFiles.has(file)) {
+        continue;
+      }
+
       const dest = path.join(destDir, file);
       await Bun.write(dest, Bun.file(path.join(srcDir, file)));
       written.push(dest);
