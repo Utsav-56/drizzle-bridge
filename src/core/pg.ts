@@ -1,9 +1,9 @@
-export * from "drizzle-orm/pg-core";
 export { arrayContained, arrayContains, arrayOverlaps, ilike, notIlike } from "drizzle-orm";
+export * from "drizzle-orm/pg-core";
 
 import { type SQL, ilike } from "drizzle-orm";
 import type { PgDatabase, PgTimestampConfig } from "drizzle-orm/pg-core";
-import { type AnyPgColumn, timestamp as pgTimestamp } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, timestamp as pgTimestamp, uuid } from "drizzle-orm/pg-core";
 
 // if this core file is in use then it is auto false
 export const isSqlite = false;
@@ -70,3 +70,10 @@ export function getTimeStampColumns() {
 }
 
 export type AnyPgDb = PgDatabase<any, any>;
+
+export function getBaseColumns() {
+  return {
+    ...getTimeStampColumns(),
+    id: uuid("id").defaultRandom().primaryKey(),
+  };
+}

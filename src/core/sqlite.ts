@@ -3,11 +3,11 @@ import {
   type GetColumnData,
   type HasDefault,
   type HasRuntimeDefault,
-  is,
   type Placeholder,
   type SQL,
   type SQLWrapper,
   type Writable,
+  is,
   sql,
 } from "drizzle-orm";
 import type {
@@ -38,12 +38,6 @@ export const isPg = false;
 // avoid ambiguous re-export errors from TypeScript.
 // ============================================================================
 export {
-  // utility types
-  type AnySQLiteTable,
-  type SQLiteColumn,
-  type SQLiteColumnBuilder,
-  type SQLiteTable,
-  type SQLiteView,
   // column builders not overridden below
   blob,
   // constraints / indexes
@@ -57,6 +51,12 @@ export {
   sqliteTableCreator,
   sqliteView,
   unique,
+  // utility types
+  type AnySQLiteTable,
+  type SQLiteColumn,
+  type SQLiteColumnBuilder,
+  type SQLiteTable,
+  type SQLiteView,
 } from "drizzle-orm/sqlite-core";
 
 // ============================================================================
@@ -266,16 +266,16 @@ export function bigint(
   name: string,
   config: { mode: "bigint" },
 ): WithArray<sqlite.SQLiteBigIntBuilderInitial<"">, bigint>;
-export function bigint(
-  config: { mode: "bigint" },
-): WithArray<sqlite.SQLiteBigIntBuilderInitial<"">, bigint>;
+export function bigint(config: {
+  mode: "bigint";
+}): WithArray<sqlite.SQLiteBigIntBuilderInitial<"">, bigint>;
 export function bigint(
   name?: string,
   config?: { mode: "number" },
 ): WithArray<sqlite.SQLiteIntegerBuilderInitial<"">, number>;
-export function bigint(
-  config?: { mode: "number" },
-): WithArray<sqlite.SQLiteIntegerBuilderInitial<"">, number>;
+export function bigint(config?: {
+  mode: "number";
+}): WithArray<sqlite.SQLiteIntegerBuilderInitial<"">, number>;
 export function bigint(
   a?: string | { mode: "number" | "bigint" },
   b?: { mode: "number" | "bigint" },
@@ -648,10 +648,7 @@ function resolveArrayOperand(opName: string, column: unknown, values: unknown): 
   return sql`${values}`;
 }
 
-export function arrayContains<T>(
-  column: SQL.Aliased<T>,
-  values: T | Placeholder | SQLWrapper,
-): SQL;
+export function arrayContains<T>(column: SQL.Aliased<T>, values: T | Placeholder | SQLWrapper): SQL;
 export function arrayContains<TColumn extends Column>(
   column: TColumn,
   values: GetColumnData<TColumn, "raw"> | Placeholder | SQLWrapper,
@@ -682,10 +679,7 @@ export function arrayContained(column: SQLWrapper, values: unknown): SQL {
   return sql`(CASE WHEN ${column} IS NULL OR ${rhs} IS NULL THEN NULL ELSE NOT EXISTS (SELECT 1 FROM json_each(${column}) AS _c WHERE NOT EXISTS (SELECT 1 FROM json_each(${rhs}) AS _r WHERE ((_c.type = _r.type OR (_c.type IN ('integer', 'real') AND _r.type IN ('integer', 'real'))) AND _c.value IS _r.value))) END)`;
 }
 
-export function arrayOverlaps<T>(
-  column: SQL.Aliased<T>,
-  values: T | Placeholder | SQLWrapper,
-): SQL;
+export function arrayOverlaps<T>(column: SQL.Aliased<T>, values: T | Placeholder | SQLWrapper): SQL;
 export function arrayOverlaps<TColumn extends Column>(
   column: TColumn,
   values: GetColumnData<TColumn, "raw"> | Placeholder | SQLWrapper,
@@ -758,5 +752,12 @@ export function getTimeStampColumns() {
       .defaultNow()
       .$onUpdate(() => new Date())
       .notNull(),
+  };
+}
+
+export function getBaseColumns() {
+  return {
+    ...getTimeStampColumns(),
+    id: uuid("id").defaultRandom().primaryKey(),
   };
 }
