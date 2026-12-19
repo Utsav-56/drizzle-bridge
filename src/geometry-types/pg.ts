@@ -13,8 +13,6 @@ import {
 
 export * from "./contract";
 
-// --- Zero-dependency PostGIS EWKB hex parser ---
-
 const WKB_SRID_FLAG = 0x20000000;
 const WKB_Z_FLAG = 0x80000000;
 const WKB_M_FLAG = 0x40000000;
@@ -105,8 +103,6 @@ const makePgPoint = (tuple: LatLng) => {
   const { lat, lng } = assertValidPoint(tuple);
   return sql`ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)`;
 };
-
-// --- Custom Column Types ---
 
 export const geometry = customType<{ data: LatLng; driverData: string }>({
   dataType: () => "geometry(Point, 4326)",

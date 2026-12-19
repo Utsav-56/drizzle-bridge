@@ -7,6 +7,8 @@ import {
   EARTH_RADIUS_METERS,
   normalizeBounds,
   radiusToBoundingBox,
+  strictLatLngSchema,
+  strictMultiPointSchema,
   type GeometrySqlHelper,
   type LatLng,
   type MultiPoint,
@@ -34,27 +36,25 @@ function haversineSql(
   )`;
 }
 
-// --- Custom Column Types ---
+function parseJson(val: unknown, label: string): unknown {
+  if (typeof val !== "string") {
+    throw new Error(`Invalid SQLite ${label} value: ${String(val)}`);
+  }
+  try {
+    return JSON.parse(val);
+  } catch {
+    throw new Error(`Malformed SQLite ${label} JSON: ${val}`);
+  }
+}
 
+// --- Custom Column Types ---
 export const geometry = customType<{ data: LatLng; driverData: string }>({
   dataType: () => "text",
   toDriver: (val) => {
     const { lat, lng } = assertValidPoint(val);
     return JSON.stringify([lat, lng]);
   },
-  fromDriver: (val) => {
-    if (typeof val !== "string") {
-      throw new Error(`Invalid SQLite geometry value: ${String(val)}`);
-    }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(val);
-    } catch {
-      throw new Error(`Malformed SQLite geometry JSON: ${val}`);
-    }
-    const { lat, lng } = assertValidPoint(parsed as LatLng);
-    return [lat, lng];
-  },
+  fromDriver: (val) => strictLatLngSchema.parse(parseJson(val, "geometry")),
 });
 
 export const multipointGeometry = customType<{ data: MultiPoint; driverData: string }>({
@@ -63,18 +63,7 @@ export const multipointGeometry = customType<{ data: MultiPoint; driverData: str
     const pts = assertValidMultiPoint(val);
     return JSON.stringify(pts.map(({ lat, lng }) => [lat, lng]));
   },
-  fromDriver: (val) => {
-    if (typeof val !== "string") {
-      throw new Error(`Invalid SQLite multipoint value: ${String(val)}`);
-    }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(val);
-    } catch {
-      throw new Error(`Malformed SQLite multipoint JSON: ${val}`);
-    }
-    return assertValidMultiPoint(parsed as MultiPoint).map(({ lat, lng }) => [lat, lng] as LatLng);
-  },
+  fromDriver: (val) => strictMultiPointSchema.parse(parseJson(val, "multipoint")),
 });
 
 // --- SQL Helpers ---

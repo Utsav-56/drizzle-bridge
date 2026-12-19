@@ -1,43 +1,82 @@
 import type { SQL } from "drizzle-orm";
+import { z } from "zod";
 
-/** Canonical tuple format across your app: [latitude, longitude] */
+export const EARTH_RADIUS_METERS = 6_371_008.8;
+export const MAX_RADIUS_METERS = 20_003_932; // Half Earth's circumference
+
+// Reusable rule builders (DRY across strict & coerced schemas)
+const strictNumber = (label: string, refine: (n: z.ZodNumber) => z.ZodNumber = (n) => n) =>
+  refine(
+    z.number({ message: `${label} must be a valid number` }).finite(`${label} must be finite`),
+  );
+
+const coercedNumber = (label: string, refine: (n: z.ZodNumber) => z.ZodNumber = (n) => n) =>
+  z.preprocess(
+    (val) => {
+      if (typeof val === "number") return val;
+      if (typeof val === "string") {
+        const trimmed = val.trim();
+        return trimmed === "" ? undefined : Number(trimmed);
+      }
+      return undefined;
+    },
+    strictNumber(label, refine),
+  );
+
+const latRules = (n: z.ZodNumber) =>
+  n
+    .min(-90, "Latitude must be between -90 and 90 degrees")
+    .max(90, "Latitude must be between -90 and 90 degrees");
+
+const lngRules = (n: z.ZodNumber) =>
+  n
+    .min(-180, "Longitude must be between -180 and 180 degrees")
+    .max(180, "Longitude must be between -180 and 180 degrees");
+
+const radiusRules = (n: z.ZodNumber) =>
+  n
+    .nonnegative("Radius cannot be negative")
+    .max(MAX_RADIUS_METERS, "Radius cannot exceed half Earth's circumference (in meters)");
+
+// Public coerced schemas (for HTTP query params, forms, JSON payloads)
+export const validRadiusSchema = coercedNumber("Radius", radiusRules);
+export const latitudeSchema = coercedNumber("Latitude", latRules);
+export const longitudeSchema = coercedNumber("Longitude", lngRules);
+
+/** WGS84 order: [latitude, longitude] */
+export const latLngSchema = z.tuple([latitudeSchema, longitudeSchema]);
+/** GeoJSON / PostGIS order: [longitude, latitude] */
+export const lngLatSchema = z.tuple([longitudeSchema, latitudeSchema]);
+export const multiPointSchema = z
+  .array(latLngSchema)
+  .min(1, "MultiPoint must contain at least one [lat, lng] tuple");
+
+// Strict schemas (for DB drivers & SQL helpers — no silent string coercion)
+export const strictRadiusSchema = strictNumber("Radius", radiusRules);
+export const strictLatLngSchema = z.tuple([
+  strictNumber("Latitude", latRules),
+  strictNumber("Longitude", lngRules),
+]);
+export const strictMultiPointSchema = z
+  .array(strictLatLngSchema)
+  .min(1, "MultiPoint must contain at least one [lat, lng] tuple");
+
+// Types
 export type LatLng = readonly [lat: number, lng: number];
 export type MultiPoint = readonly LatLng[];
 
-export const EARTH_RADIUS_METERS = 6_371_008.8;
-
-export function assertValidPoint(point: LatLng): { lat: number; lng: number } {
-  if (!Array.isArray(point) || point.length !== 2) {
-    throw new Error(`Invalid LatLng tuple: ${JSON.stringify(point)}`);
-  }
-  const [lat, lng] = point;
-  if (
-    typeof lat !== "number" ||
-    typeof lng !== "number" ||
-    !Number.isFinite(lat) ||
-    !Number.isFinite(lng) ||
-    lat < -90 ||
-    lat > 90 ||
-    lng < -180 ||
-    lng > 180
-  ) {
-    throw new Error(`Out-of-bounds LatLng: [${lat}, ${lng}]`);
-  }
+// Runtime assertions backed by strict Zod schemas
+export function assertValidPoint(point: unknown): { lat: number; lng: number } {
+  const [lat, lng] = strictLatLngSchema.parse(point);
   return { lat, lng };
 }
 
-export function assertValidMultiPoint(points: MultiPoint): Array<{ lat: number; lng: number }> {
-  if (!Array.isArray(points) || points.length === 0) {
-    throw new Error("MultiPoint must be a non-empty array of [lat, lng] tuples");
-  }
-  return points.map(assertValidPoint);
+export function assertValidMultiPoint(points: unknown): Array<{ lat: number; lng: number }> {
+  return strictMultiPointSchema.parse(points).map(([lat, lng]) => ({ lat, lng }));
 }
 
-export function assertValidRadius(meters: number): number {
-  if (typeof meters !== "number" || !Number.isFinite(meters) || meters < 0) {
-    throw new Error(`Invalid radius in meters: ${String(meters)}`);
-  }
-  return meters;
+export function assertValidRadius(meters: unknown): number {
+  return strictRadiusSchema.parse(meters);
 }
 
 /** Normalizes any two opposite corners into [minLat, maxLat, minLng, maxLng] */
@@ -52,20 +91,15 @@ export function normalizeBounds(a: LatLng, b: LatLng) {
   };
 }
 
-/**
- * Computes a conservative bounding box around a center point + radius (meters).
- * Used as a fast SQLite pre-filter before running Haversine.
- */
+/** Conservative bounding box around center + radius (meters) for SQLite pre-filtering */
 export function radiusToBoundingBox(center: LatLng, meters: number) {
   const { lat, lng } = assertValidPoint(center);
   assertValidRadius(meters);
 
-  // 1.01 safety margin accounts for WGS84 ellipsoid vs spherical approximation
   const latDelta = (meters / 111_320) * 1.01;
   const minLat = Math.max(-90, lat - latDelta);
   const maxLat = Math.min(90, lat + latDelta);
 
-  // Near poles or antimeridian, skip longitude pre-filter to avoid wrap-around misses
   const cosLat = Math.cos((lat * Math.PI) / 180);
   if (cosLat < 0.01) {
     return { minLat, maxLat, minLng: -180, maxLng: 180 };
@@ -76,13 +110,10 @@ export function radiusToBoundingBox(center: LatLng, meters: number) {
     return { minLat, maxLat, minLng: -180, maxLng: 180 };
   }
 
-  return {
-    minLat,
-    maxLat,
-    minLng: lng - lngDelta,
-    maxLng: lng + lngDelta,
-  };
+  return { minLat, maxLat, minLng: lng - lngDelta, maxLng: lng + lngDelta };
 }
+
+// GeometrySqlHelper & MultiPointSqlHelper interfaces remain unchanged
 
 export interface GeometrySqlHelper<TColumn> {
   /** Extracts latitude as float (for SELECT / GROUP BY / frontend) */
