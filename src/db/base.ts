@@ -140,11 +140,14 @@ export abstract class Db<
   }
 }
 
+// oxlint-disable-next-line typescript/no-explicit-any
 type AnyDb = Db<any, any, any, any>;
 
+// oxlint-disable-next-line typescript/no-explicit-any
 export type DbInstance<T extends AnyDb> = T["db"];
 
 type TransactionCallback<T extends AnyDb> = Parameters<DbInstance<T>["transaction"]>[0];
 
+// oxlint-disable-next-line typescript/no-explicit-any
 export type DbTransaction<T extends AnyDb> =
   TransactionCallback<T> extends (...args: infer Args) => unknown ? Args[0] : never;

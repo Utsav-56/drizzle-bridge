@@ -1,7 +1,7 @@
-import path from "node:path";
 import { SQL } from "bun";
 import { type BunSQLDatabase, drizzle } from "drizzle-orm/bun-sql";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
+import path from "node:path";
 import { Db, type DbInitConfig, type DbInstance, type DbTransaction } from "./base";
 
 export type PgDbInitConfig = DbInitConfig & {
@@ -85,5 +85,7 @@ export class PgDb<TSchema extends Record<string, unknown>> extends Db<
   }
 }
 
+// oxlint-disable-next-line typescript/no-explicit-any
 export type PgDbInstance<T extends PgDb<any>> = DbInstance<T>;
+// oxlint-disable-next-line typescript/no-explicit-any
 export type PgDbTransaction<T extends PgDb<any>> = DbTransaction<T>;

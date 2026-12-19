@@ -1,7 +1,7 @@
-import path from "node:path";
 import { Database } from "bun:sqlite";
 import { type BunSQLiteDatabase, drizzle } from "drizzle-orm/bun-sqlite";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
+import path from "node:path";
 import { Db, type DbInitConfig, type DbInstance, type DbTransaction } from "./base";
 
 export type SqliteDbInitConfig = DbInitConfig & {
@@ -103,5 +103,7 @@ export class SqliteDb<TSchema extends Record<string, unknown>> extends Db<
   }
 }
 
+// oxlint-disable-next-line typescript/no-explicit-any
 export type SqliteDbInstance<T extends SqliteDb<any>> = DbInstance<T>;
+// oxlint-disable-next-line typescript/no-explicit-any
 export type SqliteDbTransaction<T extends SqliteDb<any>> = DbTransaction<T>;
