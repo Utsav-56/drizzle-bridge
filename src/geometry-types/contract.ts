@@ -62,8 +62,8 @@ export const strictMultiPointSchema = z
   .min(1, "MultiPoint must contain at least one [lat, lng] tuple");
 
 // Types
-export type LatLng = readonly [lat: number, lng: number];
-export type MultiPoint = readonly LatLng[];
+export type LatLng = [lat: number, lng: number];
+export type MultiPoint = LatLng[];
 
 // Runtime assertions backed by strict Zod schemas
 export function assertValidPoint(point: unknown): { lat: number; lng: number } {
