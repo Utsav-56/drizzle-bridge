@@ -1,18 +1,18 @@
-import { sql, type SQL } from "drizzle-orm";
-import { customType, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
+import { type SQL, sql } from "drizzle-orm";
+import { type AnySQLiteColumn, customType } from "drizzle-orm/sqlite-core";
 import {
-  assertValidMultiPoint,
-  assertValidPoint,
-  assertValidRadius,
-  EARTH_RADIUS_METERS,
-  normalizeBounds,
-  radiusToBoundingBox,
-  strictLatLngSchema,
-  strictMultiPointSchema,
   type GeometrySqlHelper,
   type LatLng,
   type MultiPoint,
   type MultiPointSqlHelper,
+  assertValidMultiPoint,
+  assertValidPoint,
+  assertValidRadius,
+  EARTH_RADIUS_METERS,
+  latLngSchema,
+  normalizeBounds,
+  radiusToBoundingBox,
+  strictMultiPointSchema,
 } from "./contract";
 
 export * from "./contract";
@@ -54,7 +54,7 @@ export const geometry = customType<{ data: LatLng; driverData: string }>({
     const { lat, lng } = assertValidPoint(val);
     return JSON.stringify([lat, lng]);
   },
-  fromDriver: (val) => strictLatLngSchema.parse(parseJson(val, "geometry")),
+  fromDriver: (val) => latLngSchema.parse(parseJson(val, "geometry")),
 });
 
 export const multipointGeometry = customType<{ data: MultiPoint; driverData: string }>({

@@ -43,22 +43,23 @@ export const validRadiusSchema = coercedNumber("Radius", radiusRules);
 export const latitudeSchema = coercedNumber("Latitude", latRules);
 export const longitudeSchema = coercedNumber("Longitude", lngRules);
 
-/** WGS84 order: [latitude, longitude] */
+/** GeoJSON / PostGIS order is: [longitude, latitude] but we use
+ *  WGS84 order: [latitude, longitude] 
+ * 
+ * ### RUle
+ * - keep it consistent in user side always
+ * 
+ * */
 export const latLngSchema = z.tuple([latitudeSchema, longitudeSchema]);
-/** GeoJSON / PostGIS order: [longitude, latitude] */
-export const lngLatSchema = z.tuple([longitudeSchema, latitudeSchema]);
 export const multiPointSchema = z
   .array(latLngSchema)
   .min(1, "MultiPoint must contain at least one [lat, lng] tuple");
 
 // Strict schemas (for DB drivers & SQL helpers — no silent string coercion)
 export const strictRadiusSchema = strictNumber("Radius", radiusRules);
-export const strictLatLngSchema = z.tuple([
-  strictNumber("Latitude", latRules),
-  strictNumber("Longitude", lngRules),
-]);
+
 export const strictMultiPointSchema = z
-  .array(strictLatLngSchema)
+  .array(latLngSchema)
   .min(1, "MultiPoint must contain at least one [lat, lng] tuple");
 
 // Types
@@ -67,7 +68,7 @@ export type MultiPoint = LatLng[];
 
 // Runtime assertions backed by strict Zod schemas
 export function assertValidPoint(point: unknown): { lat: number; lng: number } {
-  const [lat, lng] = strictLatLngSchema.parse(point);
+  const [lat, lng] = latLngSchema.parse(point);
   return { lat, lng };
 }
 
